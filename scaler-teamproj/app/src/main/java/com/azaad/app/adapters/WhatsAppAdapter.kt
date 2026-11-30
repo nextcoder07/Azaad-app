@@ -80,9 +80,30 @@ class WhatsAppAdapter(
         contactName: String,
         ordinal: Int?,
     ): TargetResolver.MatchResult {
+        val excludedNav = setOf(
+            "search", "back", "navigate up", "clear query",
+            "chats", "updates", "communities", "calls",
+            "new chat", "camera", "more options", "meta ai",
+        )
         val clickableRows = snapshot.elements.filter { el ->
             el.isVisible && el.isClickable && !el.isEditable && !el.isUnlabelled &&
-                (el.accessibleName?.lowercase() !in setOf("search", "back", "navigate up", "clear query"))
+                (el.accessibleName?.lowercase()?.trim() !in excludedNav)
+        }
+        val normTarget = contactName.lowercase().trim()
+        if (ordinal != null && ordinal >= 1 && normTarget in GENERIC_ROW_TARGETS) {
+            val chatRows = clickableRows.filter { el ->
+                val resId = el.viewIdResourceName?.lowercase().orEmpty()
+                val isListRow = resId.contains("row") || resId.contains("contact") || resId.contains("conversation")
+                val b = el.bounds
+                val isRowSized = b == null || (b.height >= 90 && b.width >= 300)
+                isListRow || isRowSized
+            }.ifEmpty { clickableRows }
+            val idx = ordinal - 1
+            return if (idx in chatRows.indices) {
+                TargetResolver.MatchResult.Unique(chatRows[idx])
+            } else {
+                TargetResolver.MatchResult.NotFound
+            }
         }
         return targetResolver.resolve(
             targetName = contactName,
@@ -143,14 +164,21 @@ class WhatsAppAdapter(
         }
         if (scrollables.size <= 1) return scrollables
 
-        // Filter out small horizontal chip bars (All, Unread, Favourites, Groups)
+        // Filter out horizontal pagers (Chats/Updates/Communities/Calls ViewPager) and small chip/tab bars
         val vertical = scrollables.filter { el ->
             val b = el.bounds
-            val isHorizontal = b != null && b.height < 300 && b.width > b.height * 2
-            val isChipOrTab = el.viewIdResourceName?.let {
-                it.contains("chip", ignoreCase = true) || it.contains("tab", ignoreCase = true)
-            } ?: false
-            !isHorizontal && !isChipOrTab
+            val isHorizontalStrip = b != null && b.height < 300 && b.width > b.height * 2
+            val resId = el.viewIdResourceName?.lowercase().orEmpty()
+            val roleLower = el.role.lowercase()
+            val isHorizontalContainer =
+                resId.contains("chip") ||
+                    resId.contains("tab") ||
+                    resId.contains("pager") ||
+                    resId.contains("carousel") ||
+                    resId.contains("horizontal") ||
+                    roleLower.contains("viewpager") ||
+                    roleLower.contains("horizontalscrollview")
+            !isHorizontalStrip && !isHorizontalContainer
         }
         return (vertical.ifEmpty { scrollables }).sortedByDescending { el ->
             (el.bounds?.width ?: 0) * (el.bounds?.height ?: 0)
@@ -160,5 +188,10 @@ class WhatsAppAdapter(
     companion object {
         const val ADAPTER_ID = "WhatsAppAdapter"
         const val PACKAGE_NAME = "com.whatsapp"
+        private val GENERIC_ROW_TARGETS = setOf(
+            "chat", "chats", "conversation", "conversations",
+            "contact", "contacts", "message", "messages",
+            "item", "row", "result", "one",
+        )
     }
 }

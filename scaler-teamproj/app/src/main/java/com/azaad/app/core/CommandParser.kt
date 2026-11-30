@@ -152,8 +152,27 @@ class CommandParser {
             "go home", "show home", "show home screen", "home screen", "go to home screen",
             "go to the home screen", "go to home page of phone", "home page of phone",
             "phone home screen", "go to phone home screen", "take me home", "take me to home screen",
-            "take me to the home screen", "back to home", "back to home screen", "return to home screen" ->
+            "take me to the home screen", "back to home", "back to home screen", "return to home screen",
+            "close app", "close the app", "close this app", "exit app", "exit the app", "exit this app",
+            "quit app", "quit the app", "quit this app", "close application", "exit application",
+            "close window", "close the window", "close current app", "exit current app",
+            "minimize app", "minimise app", "minimize the app", "minimise the app",
+            "close youtube", "close you tube", "exit youtube", "exit you tube",
+            "close chrome", "exit chrome", "close google chrome", "exit google chrome",
+            "close whatsapp", "exit whatsapp",
+            "close settings", "exit settings",
+            "close files", "exit files",
+            "close it", "close this", "close now", "exit now", "exit" ->
                 return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.NAVIGATE_HOME))
+        }
+
+        if (norm.startsWith("the window is still not closed") ||
+            norm.startsWith("the app is still not closed") ||
+            norm.startsWith("window is still not closed") ||
+            norm.startsWith("app is still not closed") ||
+            norm == "still not closed"
+        ) {
+            return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.NAVIGATE_HOME))
         }
 
         val currentApp = resolveActiveApplication(activePackage)
@@ -166,44 +185,133 @@ class CommandParser {
             )
         }
 
-        // 2. Context-aware Search (respects active platform: Chrome, YouTube, or in-app AI search)
-        extractSearchQuery(originalTranscript, norm, currentApp, activePackage)?.let { query ->
-            val explicitWebSearch = norm.contains("google") ||
-                norm.contains("chrome") ||
-                norm.contains("the web") ||
-                norm.contains("search bar") ||
-                norm.contains("address bar") ||
-                norm.contains("search box") ||
-                norm.contains("url bar")
-            val explicitYouTubeSearch = norm.contains("youtube") || norm.contains("you tube")
+        // 2. Context-aware Search (respects active platform FIRST: Google App, YouTube, Chrome, or in-app AI search)
+        extractSearchIntent(originalTranscript, norm, currentApp, activePackage)?.let { search ->
+            val query = search.cleanQuery
+            if (query.isEmpty()) return@let
 
-            val targetApp = when {
-                explicitYouTubeSearch -> TargetApplication.YOUTUBE
-                explicitWebSearch -> TargetApplication.CHROME
-                currentApp == TargetApplication.YOUTUBE -> TargetApplication.YOUTUBE
-                !isOtherThirdPartyApp(activePackage) && currentApp == TargetApplication.CHROME -> TargetApplication.CHROME
-                else -> return ParseResult.NeedsInterpretation // In WhatsApp, Files, Settings, Spotify, Instagram, etc., let AI search inside the current app!
-            }
-            val targetPkg = if (targetApp == TargetApplication.YOUTUBE) {
-                com.azaad.app.adapters.YouTubeAdapter.PACKAGE_NAME
-            } else {
-                ChromeAdapter.PACKAGE_NAME
-            }
+            val isGoogleApp = activePackage?.contains("googlequicksearchbox", ignoreCase = true) == true ||
+                activePackage?.contains("searchlite", ignoreCase = true) == true
+            val isYouTubeApp = currentApp == TargetApplication.YOUTUBE ||
+                activePackage == com.azaad.app.adapters.YouTubeAdapter.PACKAGE_NAME
+            val isChromeApp = activePackage == ChromeAdapter.PACKAGE_NAME
+            val isThirdParty = isOtherThirdPartyApp(activePackage)
 
-            val workflows = buildList {
-                if (activePackage != targetPkg) {
-                    add(WorkflowInput(WorkflowId.OPEN_APP, targetApp))
+            val scope = search.explicitScope
+
+            // Context evaluation: Check active application FIRST
+            when {
+                // User is inside the Google Search App: STAY IN GOOGLE APP!
+                isGoogleApp -> {
+                    if (scope == "chrome") {
+                        val workflows = listOf(
+                            WorkflowInput(WorkflowId.OPEN_APP, TargetApplication.CHROME),
+                            WorkflowInput(WorkflowId.CHROME_SEARCH, TargetApplication.CHROME, literalPayload = query),
+                        )
+                        return ParseResult.LocalWorkflow("Search Chrome for $query", workflows)
+                    }
+                    if (scope in setOf("youtube", "youtub")) {
+                        val workflows = listOf(
+                            WorkflowInput(WorkflowId.OPEN_APP, TargetApplication.YOUTUBE),
+                            WorkflowInput(WorkflowId.CHROME_SEARCH, TargetApplication.YOUTUBE, literalPayload = query),
+                        )
+                        return ParseResult.LocalWorkflow("Search YouTube for $query", workflows)
+                    }
+                    // Default inside Google App: search directly within Google App!
+                    return ParseResult.DirectFocusAction(
+                        ProtectedCommand(ProtectedCommandType.SEARCH_GOOGLE_APP, exactPayload = query),
+                    )
                 }
-                add(
-                    WorkflowInput(
-                        workflowId = WorkflowId.CHROME_SEARCH,
-                        application = targetApp,
-                        literalPayload = query,
-                    ),
-                )
+
+                // User is inside YouTube: STAY IN YOUTUBE!
+                isYouTubeApp -> {
+                    if (scope == "chrome") {
+                        val workflows = listOf(
+                            WorkflowInput(WorkflowId.OPEN_APP, TargetApplication.CHROME),
+                            WorkflowInput(WorkflowId.CHROME_SEARCH, TargetApplication.CHROME, literalPayload = query),
+                        )
+                        return ParseResult.LocalWorkflow("Search Chrome for $query", workflows)
+                    }
+                    if (scope == "google") {
+                        return ParseResult.DirectFocusAction(
+                            ProtectedCommand(ProtectedCommandType.SEARCH_GOOGLE_APP, exactPayload = query),
+                        )
+                    }
+                    // Default inside YouTube: search in YouTube!
+                    val workflows = listOf(
+                        WorkflowInput(WorkflowId.CHROME_SEARCH, TargetApplication.YOUTUBE, literalPayload = query),
+                    )
+                    return ParseResult.LocalWorkflow("Search YouTube for $query", workflows)
+                }
+
+                // User is inside Chrome: STAY IN CHROME!
+                isChromeApp -> {
+                    if (scope in setOf("youtube", "youtub")) {
+                        val workflows = listOf(
+                            WorkflowInput(WorkflowId.OPEN_APP, TargetApplication.YOUTUBE),
+                            WorkflowInput(WorkflowId.CHROME_SEARCH, TargetApplication.YOUTUBE, literalPayload = query),
+                        )
+                        return ParseResult.LocalWorkflow("Search YouTube for $query", workflows)
+                    }
+                    if (scope == "google") {
+                        return ParseResult.DirectFocusAction(
+                            ProtectedCommand(ProtectedCommandType.SEARCH_GOOGLE_APP, exactPayload = query),
+                        )
+                    }
+                    val workflows = listOf(
+                        WorkflowInput(WorkflowId.CHROME_SEARCH, TargetApplication.CHROME, literalPayload = query),
+                    )
+                    return ParseResult.LocalWorkflow("Search Chrome for $query", workflows)
+                }
+
+                // User is inside other third-party app (WhatsApp, Spotify, Play Store, Instagram, Settings, Files, etc.):
+                isThirdParty -> {
+                    if (scope in setOf("youtube", "youtub")) {
+                        val workflows = listOf(
+                            WorkflowInput(WorkflowId.OPEN_APP, TargetApplication.YOUTUBE),
+                            WorkflowInput(WorkflowId.CHROME_SEARCH, TargetApplication.YOUTUBE, literalPayload = query),
+                        )
+                        return ParseResult.LocalWorkflow("Search YouTube for $query", workflows)
+                    }
+                    if (scope == "chrome") {
+                        val workflows = listOf(
+                            WorkflowInput(WorkflowId.OPEN_APP, TargetApplication.CHROME),
+                            WorkflowInput(WorkflowId.CHROME_SEARCH, TargetApplication.CHROME, literalPayload = query),
+                        )
+                        return ParseResult.LocalWorkflow("Search Chrome for $query", workflows)
+                    }
+                    if (scope == "google") {
+                        return ParseResult.DirectFocusAction(
+                            ProtectedCommand(ProtectedCommandType.SEARCH_GOOGLE_APP, exactPayload = query),
+                        )
+                    }
+                    // Inside active app: Let AI perform in-app search without kicking user out!
+                    return ParseResult.NeedsInterpretation
+                }
+
+                // Default (Launcher / Home Screen / Azaad app):
+                else -> {
+                    if (scope in setOf("youtube", "youtub")) {
+                        val workflows = listOf(
+                            WorkflowInput(WorkflowId.OPEN_APP, TargetApplication.YOUTUBE),
+                            WorkflowInput(WorkflowId.CHROME_SEARCH, TargetApplication.YOUTUBE, literalPayload = query),
+                        )
+                        return ParseResult.LocalWorkflow("Search YouTube for $query", workflows)
+                    }
+                    if (scope == "google") {
+                        return ParseResult.DirectFocusAction(
+                            ProtectedCommand(ProtectedCommandType.SEARCH_GOOGLE_APP, exactPayload = query),
+                        )
+                    }
+                    val workflows = buildList {
+                        if (activePackage != ChromeAdapter.PACKAGE_NAME) {
+                            add(WorkflowInput(WorkflowId.OPEN_APP, TargetApplication.CHROME))
+                        }
+                        add(WorkflowInput(WorkflowId.CHROME_SEARCH, TargetApplication.CHROME, literalPayload = query))
+                    }
+                    return ParseResult.LocalWorkflow("Search Chrome for $query", workflows)
+                }
             }
-            val goalName = if (targetApp == TargetApplication.YOUTUBE) "YouTube" else "Chrome"
-            return ParseResult.LocalWorkflow("Search $goalName for $query", workflows)
         }
 
         // Multi-step compound commands with conjunctions are deferred to AI fallback if not simple single rule
@@ -669,6 +777,46 @@ class CommandParser {
         return null
     }
 
+    data class ParsedSearch(
+        val cleanQuery: String,
+        val explicitScope: String? = null,
+    )
+
+    private fun extractSearchIntent(
+        original: String,
+        norm: String,
+        currentApp: TargetApplication,
+        activePackage: String?,
+    ): ParsedSearch? {
+        val rawQuery = extractSearchQuery(original, norm, currentApp, activePackage) ?: return null
+
+        // Strip trailing app scope like "within google", "in google", "on google", "within youtube", "in chrome", etc.
+        val trailingScopeRegex = Regex(
+            """\s+(?:within|in|on|inside)\s+(?:the\s+)?(google|chrome|youtube|you\s*tube|whatsapp|files|settings)$""",
+            RegexOption.IGNORE_CASE,
+        )
+        val match = trailingScopeRegex.find(rawQuery)
+        val (cleaned, scope) = if (match != null) {
+            val sc = match.groupValues[1].lowercase().replace(Regex("\\s+"), "")
+            val text = rawQuery.substring(0, match.range.first).trim()
+            text to sc
+        } else {
+            rawQuery.trim() to null
+        }
+
+        val prefixScope = when {
+            norm.startsWith("open youtube and search") || norm.startsWith("search on youtube") || norm.startsWith("search in youtube") || norm.startsWith("search youtube") -> "youtube"
+            norm.startsWith("open chrome and search") || norm.startsWith("search on chrome") || norm.startsWith("search in chrome") || norm.startsWith("search chrome") -> "chrome"
+            norm.startsWith("open google and search") || norm.startsWith("search on google") || norm.startsWith("search in google") || norm.startsWith("search google") -> "google"
+            else -> null
+        }
+
+        return ParsedSearch(
+            cleanQuery = cleaned,
+            explicitScope = scope ?: prefixScope,
+        )
+    }
+
     private fun extractUrlCommand(original: String, norm: String): String? {
         val prefixes = listOf("go to ", "navigate to ", "open website ")
         for (prefix in prefixes) {
@@ -778,9 +926,16 @@ class CommandParser {
     }
 
     private fun extractOpenTarget(original: String, norm: String): Pair<String, Int?>? {
+        // e.g. "open chat with Rahul", "open conversation with Mom", "click on chat with John"
+        val chatWith = Regex("""^(?:open|click|tap|select) (?:on |at )?(?:a |the )?(?:chat|conversation|message) (?:with|to|from) (.+)$""").find(norm)
+        if (chatWith != null) {
+            val target = restoreCaseFromOriginal(original, chatWith.groupValues[1].trim())
+            return target to null
+        }
+
         val patterns = listOf(
             Regex("""^(?:open|click|tap|select) (?:on |at )?(?:the )?(first|second|third|fourth|fifth) (.+?)(?: link| button| option)?$"""),
-            Regex("""^(?:open|click|tap|select) (?:on |at )?(?:the )?(.+?)(?: link| button| option)?$"""),
+            Regex("""^(?:open|click|tap|select) (?:on |at )?(?:the )?(.+?)(?:'s)?(?: link| button| option| chat| conversation)?$"""),
         )
         patterns[0].find(norm)?.let { m ->
             val ord = parseOrdinalWord(m.groupValues[1])

@@ -83,7 +83,8 @@ class FocusAndScrollController(
     fun startContinuousScroll(direction: ScrollDirection): FocusActionOutcome {
         val snapshot = snapshotManager.refreshSnapshot()
             ?: return FocusActionOutcome.Failure(screenUnavailableFailure())
-        val container = findScrollableContainer(snapshot)
+        val verticalOnly = direction == ScrollDirection.UP || direction == ScrollDirection.DOWN
+        val container = findScrollableContainer(snapshot, verticalOnly = verticalOnly)
             ?: return FocusActionOutcome.Failure(
                 AzaadFailure(
                     code = AzaadErrorCode.UNSUPPORTED_ACTION,
@@ -101,7 +102,7 @@ class FocusAndScrollController(
             while (isActive && steps < MAX_CONTINUOUS_SCROLL_STEPS) {
                 val fresh = snapshotManager.refreshSnapshot() ?: break
                 if (fresh.packageName != initialPkg) break
-                val targetContainer = findScrollableContainer(fresh) ?: container
+                val targetContainer = findScrollableContainer(fresh, verticalOnly = verticalOnly) ?: container
                 val forward = direction == ScrollDirection.DOWN || direction == ScrollDirection.RIGHT
                 val outcome = actionExecutor.performScroll(fresh.snapshotId, targetContainer.candidateId, forward)
                 if (outcome !is ExecutionOutcome.ActionAccepted) {
@@ -123,6 +124,51 @@ class FocusAndScrollController(
     fun goHome(): FocusActionOutcome = when (val outcome = actionExecutor.performGlobalHome()) {
         is ExecutionOutcome.ActionAccepted -> FocusActionOutcome.Success("Returned to home screen.")
         is ExecutionOutcome.Rejected -> FocusActionOutcome.Failure(outcome.failure)
+    }
+
+    fun searchGoogleApp(query: String): FocusActionOutcome {
+        val service = AzaadAccessibilityService.instance
+            ?: return FocusActionOutcome.Failure(
+                AzaadFailure(
+                    code = AzaadErrorCode.ACCESSIBILITY_DISABLED,
+                    message = "Accessibility service unavailable.",
+                    retryAllowed = false,
+                    stopTask = true,
+                    canResumePendingTask = false,
+                ),
+            )
+        val pm = service.packageManager
+        val isInstalled = runCatching {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo("com.google.android.googlequicksearchbox", 0)
+            true
+        }.getOrDefault(false)
+
+        val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
+            if (isInstalled) {
+                setPackage("com.google.android.googlequicksearchbox")
+            }
+            putExtra("query", query)
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val ok = runCatching {
+            service.startActivity(intent)
+            true
+        }.getOrDefault(false)
+
+        return if (ok) {
+            FocusActionOutcome.Success("Searching Google for $query")
+        } else {
+            FocusActionOutcome.Failure(
+                AzaadFailure(
+                    code = AzaadErrorCode.ACTION_REJECTED,
+                    message = "Unable to launch search for $query.",
+                    retryAllowed = false,
+                    stopTask = true,
+                    canResumePendingTask = false,
+                ),
+            )
+        }
     }
 
     fun scrollSingleStep(direction: ScrollDirection): FocusActionOutcome {
@@ -399,9 +445,21 @@ class FocusAndScrollController(
             ?: return FocusActionOutcome.Failure(screenUnavailableFailure())
         val visible = snapshot.elements.filter { it.isVisible && it.isEnabled }
         val clickables = visible.filter { it.isClickable || NodeExtractor.ACTION_CLICK in it.supportedActions }
-        val match = when (val direct = targetResolver.resolve(targetName, clickables, ordinal = ordinal)) {
-            is TargetResolver.MatchResult.NotFound -> targetResolver.resolve(targetName, visible, ordinal = ordinal)
-            else -> direct
+
+        val normTarget = targetName.lowercase().trim()
+        val match = if (ordinal != null && ordinal >= 1 && normTarget in GENERIC_LIST_TARGETS) {
+            val listItems = clickables.filter { el ->
+                !el.isEditable && !el.isUnlabelled &&
+                    (el.bounds == null || (el.bounds.height >= 80 && el.bounds.width >= 260)) &&
+                    (el.accessibleName?.lowercase()?.trim() !in GENERIC_NAV_EXCLUSIONS)
+            }.ifEmpty { clickables.filter { !it.isEditable && !it.isUnlabelled } }
+            val idx = ordinal - 1
+            if (idx in listItems.indices) TargetResolver.MatchResult.Unique(listItems[idx]) else TargetResolver.MatchResult.NotFound
+        } else {
+            when (val direct = targetResolver.resolve(targetName, clickables, ordinal = ordinal)) {
+                is TargetResolver.MatchResult.NotFound -> targetResolver.resolve(targetName, visible, ordinal = ordinal)
+                else -> direct
+            }
         }
         return when (match) {
             is TargetResolver.MatchResult.Unique -> {
@@ -431,7 +489,11 @@ class FocusAndScrollController(
         }
     }
 
-    private fun findScrollableContainer(snapshot: ActionableSnapshot, forward: Boolean = true): ActionableElement? {
+    private fun findScrollableContainer(
+        snapshot: ActionableSnapshot,
+        forward: Boolean = true,
+        verticalOnly: Boolean = true,
+    ): ActionableElement? {
         val requiredAction = if (forward) NodeExtractor.ACTION_SCROLL_FORWARD else NodeExtractor.ACTION_SCROLL_BACKWARD
         val scrollables = snapshot.elements.filter {
             it.isVisible && it.isEnabled && it.isScrollable &&
@@ -440,14 +502,27 @@ class FocusAndScrollController(
         if (scrollables.isEmpty()) return null
         if (scrollables.size == 1) return scrollables.first()
 
-        // Filter out small horizontal chip bars (All, Unread, Groups, Tabs)
+        if (!verticalOnly) {
+            return scrollables.maxByOrNull { el ->
+                (el.bounds?.width ?: 0) * (el.bounds?.height ?: 0)
+            }
+        }
+
+        // Filter out horizontal pagers (e.g., WhatsApp ViewPager) and small horizontal chip/tab bars
         val vertical = scrollables.filter { el ->
             val b = el.bounds
-            val isHorizontal = b != null && b.height < 300 && b.width > b.height * 2
-            val isChipOrTab = el.viewIdResourceName?.let {
-                it.contains("chip", ignoreCase = true) || it.contains("tab", ignoreCase = true)
-            } ?: false
-            !isHorizontal && !isChipOrTab
+            val isHorizontalStrip = b != null && b.height < 300 && b.width > b.height * 2
+            val resId = el.viewIdResourceName?.lowercase().orEmpty()
+            val roleLower = el.role.lowercase()
+            val isHorizontalContainer =
+                resId.contains("chip") ||
+                    resId.contains("tab") ||
+                    resId.contains("pager") ||
+                    resId.contains("carousel") ||
+                    resId.contains("horizontal") ||
+                    roleLower.contains("viewpager") ||
+                    roleLower.contains("horizontalscrollview")
+            !isHorizontalStrip && !isHorizontalContainer
         }
         return (vertical.ifEmpty { scrollables }).maxByOrNull { el ->
             (el.bounds?.width ?: 0) * (el.bounds?.height ?: 0)
@@ -465,5 +540,15 @@ class FocusAndScrollController(
     companion object {
         private const val MAX_CONTINUOUS_SCROLL_STEPS = 5
         private const val CONTINUOUS_SCROLL_INTERVAL_MS = 1_000L
+        private val GENERIC_LIST_TARGETS = setOf(
+            "chat", "chats", "conversation", "conversations",
+            "contact", "contacts", "message", "messages",
+            "item", "row", "result", "one",
+        )
+        private val GENERIC_NAV_EXCLUSIONS = setOf(
+            "search", "back", "navigate up", "clear query",
+            "chats", "updates", "communities", "calls",
+            "new chat", "camera", "more options", "meta ai",
+        )
     }
 }
