@@ -9,6 +9,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.os.Build
+import com.azaad.app.core.AzaadLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,6 +34,8 @@ class AudioCaptureEngine(
     private var echoCanceler: AcousticEchoCanceler? = null
     private var captureJob: Job? = null
     private var actualSampleRateHz: Int = TARGET_SAMPLE_RATE
+    private var usingCommunicationRouting: Boolean = false
+    private var previousAudioMode: Int? = null
 
     @Volatile
     var isRunning: Boolean = false
@@ -183,6 +186,8 @@ class AudioCaptureEngine(
             runCatching { record.release() }
         }
         audioRecord = null
+        releaseCommunicationRouting()
+        activeInputDevice = "built-in mic"
     }
 
     private fun resampleTo16k(input: ShortArray, length: Int, sourceRateHz: Int): ShortArray {
@@ -205,40 +210,104 @@ class AudioCaptureEngine(
 
     /**
      * Detects connected headset/earphone mic and routes audio capture through it.
-     * Priority: wired headset > USB headset > Bluetooth SCO > built-in mic.
+     * Priority: wired headset > USB headset > Bluetooth SCO/BLE > built-in mic.
+     * For Bluetooth headsets, activates SCO / communication routing so the mic stream
+     * is actually live (setting preferredDevice alone leaves SCO inactive and silent).
      */
+    @Suppress("DEPRECATION")
     private fun preferHeadsetMic(record: AudioRecord) {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         val inputDevices = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
 
-        // Priority order for external mics
-        val preferredTypes = listOf(
-            AudioDeviceInfo.TYPE_WIRED_HEADSET,       // 3.5mm headset with mic
-            AudioDeviceInfo.TYPE_USB_HEADSET,          // USB-C headset with mic
-            AudioDeviceInfo.TYPE_USB_DEVICE,           // USB audio device
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,        // Bluetooth headset (call mode)
-            AudioDeviceInfo.TYPE_BLE_HEADSET,          // BLE headset
+        // Priority 1: Wired / USB headsets (no SCO activation needed)
+        val wiredTypes = listOf(
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
         )
-
-        for (type in preferredTypes) {
+        for (type in wiredTypes) {
             val device = inputDevices.firstOrNull { it.type == type && it.isSource }
-            if (device != null) {
-                val success = record.setPreferredDevice(device)
-                if (success) {
-                    activeInputDevice = when (type) {
-                        AudioDeviceInfo.TYPE_WIRED_HEADSET -> "wired headset mic"
-                        AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE -> "USB headset mic"
-                        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "bluetooth headset mic"
-                        AudioDeviceInfo.TYPE_BLE_HEADSET -> "BLE headset mic"
-                        else -> "external mic"
-                    }
-                    return
+            if (device != null && record.setPreferredDevice(device)) {
+                activeInputDevice = when (type) {
+                    AudioDeviceInfo.TYPE_WIRED_HEADSET -> "wired headset mic"
+                    else -> "USB headset mic"
                 }
+                AzaadLogger.i(AzaadLogger.TAG_VOICE, "AudioCapture using $activeInputDevice (${device.productName})")
+                return
             }
         }
 
-        // No external mic found — use built-in
+        // Priority 2: Bluetooth headset (requires communication/SCO routing)
+        val btInput = inputDevices.firstOrNull {
+            (it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET) && it.isSource
+        }
+        if (btInput != null && activateBluetoothMicRouting(audioManager)) {
+            if (record.setPreferredDevice(btInput)) {
+                activeInputDevice = if (btInput.type == AudioDeviceInfo.TYPE_BLE_HEADSET) {
+                    "BLE headset mic"
+                } else {
+                    "bluetooth headset mic"
+                }
+                AzaadLogger.i(AzaadLogger.TAG_VOICE, "AudioCapture using $activeInputDevice (${btInput.productName})")
+                return
+            } else {
+                releaseCommunicationRouting()
+            }
+        }
+
+        // Fallback: built-in mic
+        record.setPreferredDevice(null)
         activeInputDevice = "built-in mic"
+        AzaadLogger.i(AzaadLogger.TAG_VOICE, "AudioCapture using built-in mic")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun activateBluetoothMicRouting(audioManager: AudioManager): Boolean {
+        return runCatching {
+            previousAudioMode = audioManager.mode
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val commDevice = audioManager.availableCommunicationDevices.firstOrNull {
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                }
+                if (commDevice != null && audioManager.setCommunicationDevice(commDevice)) {
+                    usingCommunicationRouting = true
+                    true
+                } else {
+                    previousAudioMode?.let { audioManager.mode = it }
+                    previousAudioMode = null
+                    false
+                }
+            } else {
+                audioManager.startBluetoothSco()
+                audioManager.isBluetoothScoOn = true
+                usingCommunicationRouting = true
+                true
+            }
+        }.getOrElse { e ->
+            AzaadLogger.w(AzaadLogger.TAG_VOICE, "Bluetooth mic routing failed, falling back to built-in mic: ${e.message}")
+            releaseCommunicationRouting()
+            false
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun releaseCommunicationRouting() {
+        if (!usingCommunicationRouting && previousAudioMode == null) return
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        runCatching {
+            if (usingCommunicationRouting) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    audioManager.clearCommunicationDevice()
+                } else {
+                    audioManager.isBluetoothScoOn = false
+                    audioManager.stopBluetoothSco()
+                }
+            }
+            previousAudioMode?.let { audioManager.mode = it }
+        }
+        usingCommunicationRouting = false
+        previousAudioMode = null
     }
 
     companion object {
