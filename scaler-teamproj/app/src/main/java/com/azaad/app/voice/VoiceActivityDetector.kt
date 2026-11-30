@@ -44,6 +44,12 @@ class VoiceActivityDetector(
     }
 
     @Synchronized
+    fun isSpeechActive(): Boolean = inSpeech
+
+    @Synchronized
+    fun isConfirmedSpeech(): Boolean = inSpeech && voicedSampleCount >= minSpeechSamples
+
+    @Synchronized
     fun reset() {
         preRollRing.clear()
         utteranceSamples.clear()

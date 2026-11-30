@@ -8,17 +8,27 @@ import com.azaad.app.core.StateController
 /**
  * Routes live 16 kHz PCM frames into VoiceActivityDetector.
  * Discards frames while TTS is speaking (MicState.DISCARDING_TTS_AUDIO) without closing AudioRecord.
+ * When a headset mic is active, frames are NOT discarded — if voice is detected during TTS,
+ * onBargeIn is invoked to stop TTS and process the user's speech (interrupt).
  */
 class SpeechSegmenter(
     private val stateController: StateController,
     private val vad: VoiceActivityDetector,
     private val onSegmentReady: (ByteArray, Boolean) -> Unit,
 ) {
+    /**
+     * Called when user speaks while TTS is playing with headset mic active.
+     * Should stop TTS playback so user's command takes priority.
+     */
+    var onBargeIn: (() -> Unit)? = null
+    private var bargeInTriggeredForUtterance = false
+
     fun updateSilenceThresholdMs(ms: Int) {
         vad.updateSilenceThresholdMs(ms)
     }
 
     fun reset() {
+        bargeInTriggeredForUtterance = false
         vad.reset()
     }
 
@@ -31,8 +41,16 @@ class SpeechSegmenter(
         }
         if (current.micState != MicState.CAPTURING) return
 
-        val event = vad.processFrame(samples, length) ?: return
+        val event = vad.processFrame(samples, length)
+        if (!bargeInTriggeredForUtterance && vad.isConfirmedSpeech()) {
+            bargeInTriggeredForUtterance = true
+            onBargeIn?.invoke()
+        } else if (!vad.isSpeechActive()) {
+            bargeInTriggeredForUtterance = false
+        }
+
         if (event is VoiceActivityDetector.Event.UtteranceFinalized) {
+            bargeInTriggeredForUtterance = false
             dispatchUtterance(event)
         }
     }

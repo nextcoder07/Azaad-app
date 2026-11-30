@@ -324,6 +324,17 @@ class AppContainer(context: Context) {
         },
     )
 
+    init {
+        // Allow user to speak while AI is talking when headset mic is connected (barge-in).
+        // Headset mic won't pick up earphone speaker output, so no echo loop risk.
+        ttsManager.isHeadsetMicActive = { audioCaptureEngine.activeInputDevice != "built-in mic" }
+        speechSegmenter.onBargeIn = {
+            if (ttsManager.isCurrentlySpeaking()) {
+                ttsManager.stopSpeaking()
+            }
+        }
+    }
+
     val sessionDataCleaner = SessionDataCleaner(
         stateController = stateController,
         conversationManager = conversationManager,

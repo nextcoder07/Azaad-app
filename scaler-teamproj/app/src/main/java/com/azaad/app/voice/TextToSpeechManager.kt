@@ -20,6 +20,12 @@ class TextToSpeechManager(
     private val appContext = context.applicationContext
     private var tts: TextToSpeech? = null
 
+    /**
+     * When set, called to check if an external headset mic is active.
+     * If true, mic frames are NOT discarded during TTS playback (barge-in enabled).
+     */
+    var isHeadsetMicActive: () -> Boolean = { false }
+
     private val _isReady = MutableStateFlow(false)
     val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
 
@@ -68,7 +74,7 @@ class TextToSpeechManager(
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
                 isSpeakingNow = true
-                if (stateController.state.value.sessionState == SessionState.ACTIVE) {
+                if (stateController.state.value.sessionState == SessionState.ACTIVE && !isHeadsetMicActive()) {
                     stateController.setMicState(MicState.DISCARDING_TTS_AUDIO)
                 }
             }
@@ -126,7 +132,7 @@ class TextToSpeechManager(
         val engine = tts ?: return
         val utteranceId = UUID.randomUUID().toString()
         activeUtteranceId = utteranceId
-        if (stateController.state.value.sessionState == SessionState.ACTIVE) {
+        if (stateController.state.value.sessionState == SessionState.ACTIVE && !isHeadsetMicActive()) {
             stateController.setMicState(MicState.DISCARDING_TTS_AUDIO)
         }
         val mode = if (flushQueue) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
