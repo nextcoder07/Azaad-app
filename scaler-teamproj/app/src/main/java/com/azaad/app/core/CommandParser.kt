@@ -149,7 +149,10 @@ class CommandParser {
                 return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_LOGICAL_TARGET))
             "click", "tap" ->
                 return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_FOCUSED))
-            "go home", "show home", "show home screen", "home screen", "go to home screen" ->
+            "go home", "show home", "show home screen", "home screen", "go to home screen",
+            "go to the home screen", "go to home page of phone", "home page of phone",
+            "phone home screen", "go to phone home screen", "take me home", "take me to home screen",
+            "take me to the home screen", "back to home", "back to home screen", "return to home screen" ->
                 return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.NAVIGATE_HOME))
         }
 

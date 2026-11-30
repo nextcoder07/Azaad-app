@@ -39,6 +39,12 @@ class YouTubeAdapter(
         true
     }.getOrDefault(false)
 
+    override fun matchesPackage(pkg: String?): Boolean =
+        pkg == PACKAGE_NAME ||
+        pkg == "com.android.chrome" ||
+        pkg?.contains("youtube", ignoreCase = true) == true ||
+        pkg?.contains("browser", ignoreCase = true) == true
+
     override fun launch(): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(PACKAGE_NAME)
         if (intent != null) {

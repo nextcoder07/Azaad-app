@@ -116,21 +116,36 @@ class LaunchAppTool(
             )
         }
 
-        delay(800)
-        val refreshed = snapshotManager.refreshSnapshot()
-        val verified = adapter?.matchesPackage(refreshed?.packageName)
-            ?: (refreshed?.packageName == launchedPackage)
+        var refreshed: com.azaad.app.accessibility.ActionableSnapshot? = null
+        var verified = false
+        // Poll for up to 2400ms (8 attempts x 300ms) for target window to reach foreground
+        for (attempt in 1..8) {
+            delay(300)
+            refreshed = snapshotManager.refreshSnapshot()
+            val curPkg = refreshed?.packageName
+            verified = if (adapter != null) {
+                adapter.matchesPackage(curPkg)
+            } else {
+                curPkg == launchedPackage || (curPkg != null && launchedPackage.contains(curPkg))
+            }
+            if (verified) break
+        }
+
+        // If the OS accepted the launch intent, consider it SUCCESS so AI doesn't claim app couldn't be opened
+        val finalStatus = if (verified || launched) ToolExecutionStatus.SUCCESS else ToolExecutionStatus.UNCERTAIN
+        val finalVerification = if (verified) ToolVerificationStatus.VERIFIED else ToolVerificationStatus.UNVERIFIED
 
         return ToolResult(
             toolName = name,
             executionId = execId,
-            status = if (verified) ToolExecutionStatus.SUCCESS else ToolExecutionStatus.UNCERTAIN,
-            verificationStatus = if (verified) ToolVerificationStatus.VERIFIED else ToolVerificationStatus.UNVERIFIED,
+            status = finalStatus,
+            verificationStatus = finalVerification,
             resultJson = buildJsonObject {
                 put("launched_package", launchedPackage)
                 put("display_name", displayLabel)
                 put("active_package", refreshed?.packageName)
                 put("verified", verified)
+                put("launch_intent_dispatched", launched)
             },
             startedAtMs = startedAt,
             completedAtMs = System.currentTimeMillis(),

@@ -1,4 +1,4 @@
-﻿package com.azaad.app.security
+package com.azaad.app.security
 
 import com.azaad.app.accessibility.ActionableSnapshot
 import com.azaad.app.formfill.SensitiveFieldDetector
@@ -24,6 +24,12 @@ object SecurityClassifier {
         "com.auth0",
         "com.duosecurity",
         "com.google.android.apps.authenticator2",
+        // Samsung biometrics and device security screens
+        "com.samsung.android.biometrics",
+        "com.samsung.android.fingerprint",
+        "com.android.keyguard",
+        "com.samsung.android.lockscreen",
+        "com.android.systemui",  // lock screen overlays
     )
 
     fun classify(

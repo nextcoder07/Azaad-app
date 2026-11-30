@@ -45,6 +45,23 @@ class AudioUploadQueue(
             wavBytes.fill(0)
             return false
         }
+
+        // P0 Security gate: check at enqueue time before audio bytes enter the queue at all.
+        // This prevents protected-screen audio from ever being stored in memory pending upload.
+        val preCheck = preSttRouteCheck?.invoke()
+        if (preCheck == DataTransmissionGuard.SttRoute.BLOCKED_PROTECTED) {
+            AzaadLogger.w(AzaadLogger.TAG_VOICE, "STT blocked at enqueue on protected screen (audio discarded)")
+            wavBytes.fill(0)
+            stateController.update {
+                it.copy(
+                    statusBanner = "Protected screen: audio capture blocked.",
+                    taskState = if (it.taskState == com.azaad.app.core.TaskState.TRANSCRIBING) com.azaad.app.core.TaskState.IDLE else it.taskState,
+                )
+            }
+            onProtectedAudioBlocked?.invoke()
+            return false
+        }
+
         val accepted = synchronized(pendingSegments) {
             if (pendingSegments.size >= maxQueueCapacity) {
                 false
