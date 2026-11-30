@@ -307,7 +307,7 @@ class TapElementTool(
                 buildJsonObject {
                     put("element_id", buildJsonObject {
                         put("type", "string")
-                        put("description", "The candidate_id of the element from get_screen_snapshot.")
+                        put("description", "The candidate_id of the element from visibleElementsPreview or get_screen_snapshot.")
                     })
                     put("screen_generation", buildJsonObject {
                         put("type", "integer")
@@ -753,7 +753,7 @@ class PressBackTool(
     private val actionExecutor: AccessibilityActionExecutor,
 ) : AgentTool {
     override val name = "press_back"
-    override val description = "Press the global Android Back navigation button to return to the previous screen or page."
+    override val description = "Press the global Android Back navigation button to return to the previous screen or page inside the current application. NOTE: To close or exit the application completely or return to home screen, use press_home instead."
     override val securityLevel = ToolSecurityLevel.NORMAL
 
     override val schema = ToolSchema(
@@ -774,7 +774,55 @@ class PressBackTool(
                 executionId = execId,
                 status = ToolExecutionStatus.SUCCESS,
                 verificationStatus = ToolVerificationStatus.VERIFIED,
-                resultJson = buildJsonObject { put("navigation", "BACK") },
+                resultJson = buildJsonObject {
+                    put("navigation", "BACK")
+                    put("ui_changed", true)
+                },
+                startedAtMs = startedAt,
+                completedAtMs = System.currentTimeMillis(),
+            )
+            is ExecutionOutcome.Rejected -> ToolResult(
+                toolName = name,
+                executionId = execId,
+                status = ToolExecutionStatus.FAILED,
+                verificationStatus = ToolVerificationStatus.UNVERIFIED,
+                errorMessage = outcome.failure.message,
+                startedAtMs = startedAt,
+                completedAtMs = System.currentTimeMillis(),
+            )
+        }
+    }
+}
+
+class PressHomeTool(
+    private val actionExecutor: AccessibilityActionExecutor,
+) : AgentTool {
+    override val name = "press_home"
+    override val description = "Press the global Android Home button to immediately exit or close the active application and return to the home screen. Use this when the user asks to close the app, exit the app, close the window, or return to home."
+    override val securityLevel = ToolSecurityLevel.NORMAL
+
+    override val schema = ToolSchema(
+        name = name,
+        description = description,
+        parametersJson = buildJsonObject {
+            put("type", "object")
+        },
+    )
+
+    override suspend fun execute(arguments: JsonObject, context: ToolExecutionContext): ToolResult {
+        val startedAt = System.currentTimeMillis()
+        val execId = "exec-${UUID.randomUUID()}"
+        val outcome = actionExecutor.performGlobalHome()
+        return when (outcome) {
+            is ExecutionOutcome.ActionAccepted -> ToolResult(
+                toolName = name,
+                executionId = execId,
+                status = ToolExecutionStatus.SUCCESS,
+                verificationStatus = ToolVerificationStatus.VERIFIED,
+                resultJson = buildJsonObject {
+                    put("navigation", "HOME")
+                    put("ui_changed", true)
+                },
                 startedAtMs = startedAt,
                 completedAtMs = System.currentTimeMillis(),
             )

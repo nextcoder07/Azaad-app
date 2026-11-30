@@ -39,6 +39,7 @@ class TargetResolver(
         val normalizedQuery = normalize(query)
         val searchTerms = buildList {
             add(normalizedQuery)
+            DEFAULT_ALIASES[normalizedQuery]?.forEach { add(normalize(it)) }
             aliases[normalizedQuery]?.forEach { add(normalize(it)) }
         }.distinct()
 
@@ -83,11 +84,22 @@ class TargetResolver(
         ordinal: Int?,
     ): MatchResult? {
         if (candidates.isEmpty()) return null
-        val selectedList = if (ordinal != null && ordinal >= 1) {
+        var selectedList = if (ordinal != null && ordinal >= 1) {
             val idx = ordinal - 1
             if (idx < candidates.size) listOf(candidates[idx]) else return MatchResult.NotFound
         } else {
             candidates
+        }
+
+        // Disambiguate close controls: prefer main/player close over ad/banner close unless ad is explicitly requested
+        if (selectedList.size > 1) {
+            val filteredNonAd = selectedList.filter { candidate ->
+                val lbl = candidateLabel(candidate)?.lowercase().orEmpty()
+                !lbl.contains("close ad") && !lbl.contains("ad panel") && !lbl.contains("advertisement")
+            }
+            if (filteredNonAd.isNotEmpty() && filteredNonAd.size < selectedList.size) {
+                selectedList = filteredNonAd
+            }
         }
 
         if (selectedList.size == 1) {
@@ -133,5 +145,22 @@ class TargetResolver(
             }
         }
         return dp[b.length]
+    }
+
+    companion object {
+        private val DEFAULT_ALIASES = mapOf(
+            "skip" to listOf("skip ad", "skip ads", "skip video"),
+            "skip ad" to listOf("skip", "skip ads"),
+            "pause" to listOf("pause video", "pause playback"),
+            "pause video" to listOf("pause", "pause playback"),
+            "play" to listOf("play video", "resume video", "play playback"),
+            "play video" to listOf("play", "resume video"),
+            "full screen" to listOf("fullscreen", "enter full screen", "maximize"),
+            "fullscreen" to listOf("full screen", "enter full screen", "maximize"),
+            "maximize" to listOf("full screen", "fullscreen", "enter full screen"),
+            "minimize" to listOf("minimise", "exit full screen", "minimise player", "minimize player"),
+            "minimise" to listOf("minimize", "exit full screen", "minimise player", "minimize player"),
+            "close" to listOf("close tab", "cancel", "dismiss"),
+        )
     }
 }

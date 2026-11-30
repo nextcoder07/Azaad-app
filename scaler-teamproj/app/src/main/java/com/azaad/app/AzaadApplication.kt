@@ -385,6 +385,7 @@ class AppContainer(context: Context) {
             com.azaad.app.ai.tools.TypeTextTool(snapshotManager, actionExecutor),
             com.azaad.app.ai.tools.ScrollScreenTool(snapshotManager, actionExecutor),
             com.azaad.app.ai.tools.PressBackTool(actionExecutor),
+            com.azaad.app.ai.tools.PressHomeTool(actionExecutor),
             com.azaad.app.ai.tools.ReadScreenContentTool(snapshotManager, screenContentExtractor),
         ),
     )

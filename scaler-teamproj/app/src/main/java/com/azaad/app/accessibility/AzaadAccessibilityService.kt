@@ -69,6 +69,36 @@ class AzaadAccessibilityService : AccessibilityService() {
         )
     }
 
+    fun performSwipeGesture(
+        startX: Float,
+        startY: Float,
+        endX: Float,
+        endY: Float,
+        durationMs: Long = 280L,
+        onResult: ((Boolean) -> Unit)? = null,
+    ): Boolean {
+        if (startX < 0f || startY < 0f || endX < 0f || endY < 0f) return false
+        val path = Path().apply {
+            moveTo(startX, startY)
+            lineTo(endX, endY)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(100L, 1000L))
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        return dispatchGesture(
+            gesture,
+            object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    onResult?.invoke(true)
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    onResult?.invoke(false)
+                }
+            },
+            Handler(Looper.getMainLooper()),
+        )
+    }
+
     /** Captures a hardware bitmap screenshot via AccessibilityService.takeScreenshot on API 30+. */
     suspend fun captureScreenshotBitmap(): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {

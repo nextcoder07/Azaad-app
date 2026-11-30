@@ -189,7 +189,12 @@ Generate a user-facing response only when:
 - The user explicitly requests progress or completion feedback.
 Never generate a success announcement after every routine operation.
 
-## 13. Output discipline
+## 14. App and Window Closing Discipline
+When the user asks to close an application, exit an app, close a window, or return home:
+- Use the home navigation action or press_home tool to close the application and return immediately to the Android home screen.
+- Do not repeatedly perform Back navigation (press_back) to close an application when deep in an app hierarchy.
+
+## 15. Output discipline
 Return only the requested structured response format adhering strictly to the schema.
 Do not include:
 - Conversational introductions.

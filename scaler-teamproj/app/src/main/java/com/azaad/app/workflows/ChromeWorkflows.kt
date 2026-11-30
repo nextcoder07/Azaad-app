@@ -977,6 +977,19 @@ class ChromeScrollWorkflow(
         val forward = step.operation == OperationType.SCROLL_FORWARD
         val containers = adapter.findBestScrollContainers(snap, forward)
         if (containers.isEmpty()) {
+            val service = com.azaad.app.accessibility.AzaadAccessibilityService.instance
+            if (service != null) {
+                val metrics = service.resources.displayMetrics
+                val width = metrics.widthPixels.toFloat()
+                val height = metrics.heightPixels.toFloat()
+                val centerX = width / 2f
+                val startY = if (forward) height * 0.72f else height * 0.28f
+                val endY = if (forward) height * 0.28f else height * 0.72f
+                val ok = service.performSwipeGesture(centerX, startY, centerX, endY, durationMs = 280L)
+                if (ok) {
+                    return StepExecutionResult.Executed(snap.snapshotId, snap.packageName)
+                }
+            }
             return StepExecutionResult.Failed(
                 AzaadFailure(
                     AzaadErrorCode.UNSUPPORTED_ACTION,

@@ -360,6 +360,21 @@ class CommandRouter(
                     }
                 }
 
+                // Filter out filler, politeness, and incomplete speech fragments before invoking remote AI
+                if (isFillerOrIncompleteUtterance(normalized)) {
+                    AzaadLogger.i(AzaadLogger.TAG_ROUTE, "Ignoring filler/incomplete utterance: \"$trimmed\"")
+                    if (normalized.contains("thank")) {
+                        responsePolicy.speak("You're welcome.")
+                    }
+                    stateController.update {
+                        it.copy(
+                            taskState = TaskState.IDLE,
+                            statusBanner = null,
+                        )
+                    }
+                    return
+                }
+
                 // If an active task is running, queue raw transcript in the one-slot pending queue first.
                 if (taskOrchestrator.hasActiveOrPausedTask()) {
                     AzaadLogger.i(AzaadLogger.TAG_ROUTE, "Active task running; queueing raw instruction: \"$trimmed\"")
@@ -475,6 +490,7 @@ class CommandRouter(
             }
             ProtectedCommandType.NAVIGATE_BACK -> ctrl.goBack()
             ProtectedCommandType.NAVIGATE_HOME -> ctrl.goHome()
+            ProtectedCommandType.SEARCH_GOOGLE_APP -> ctrl.searchGoogleApp(cmd.exactPayload.orEmpty())
             ProtectedCommandType.SESSION_CONTROL,
             ProtectedCommandType.REJECTED,
             -> FocusActionOutcome.Failure(
@@ -681,5 +697,33 @@ class CommandRouter(
             lower.contains("explain") ||
             lower.contains("compare") ||
             lower.contains("tell me")
+    }
+
+    private fun isFillerOrIncompleteUtterance(norm: String): Boolean {
+        val exactFillers = setOf(
+            "thank you", "thanks", "thank you so much", "thanks a lot", "many thanks",
+            "okay", "ok", "alright", "all right", "cool", "fine", "good", "great", "awesome", "nice",
+            "and this", "let me just", "and that", "and then", "and", "or", "so", "but",
+            "wait", "hmm", "um", "uh", "ah", "just a second", "just a sec", "hold on", "one second",
+            "let's see", "let me see", "yeah", "yep", "nope", "hello", "hi", "hey",
+        )
+        if (norm in exactFillers) return true
+
+        val words = norm.split(" ").filter { it.isNotEmpty() }
+        if (words.size <= 2) {
+            val actionVerbs = setOf(
+                "open", "launch", "start", "search", "find", "click", "tap", "select", "press",
+                "type", "enter", "write", "scroll", "swipe", "go", "close", "stop", "pause",
+                "resume", "cancel", "clear", "send", "compose", "show", "switch", "turn", "toggle",
+                "help", "what", "how", "why", "who", "where",
+                "skip", "play", "maximize", "maximise", "minimize", "minimise", "next", "previous",
+                "forward", "rewind", "mute", "unmute", "create", "make", "like", "share",
+            )
+            val firstWord = words.firstOrNull().orEmpty()
+            if (firstWord !in actionVerbs) {
+                return true
+            }
+        }
+        return false
     }
 }

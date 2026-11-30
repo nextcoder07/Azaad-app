@@ -78,6 +78,13 @@ class ScreenObserver(
             return
         }
 
+        val isLauncher = resolvedPackage?.contains("launcher", ignoreCase = true) == true
+        val wasLauncher = previousPkg?.contains("launcher", ignoreCase = true) == true
+        if (isLauncher && wasLauncher && stateController.state.value.taskState == TaskState.IDLE) {
+            // Avoid continuously refreshing snapshots and overloading accessibility IPC while launcher is idling
+            return
+        }
+
         snapshotManager.markDirty()
         debounceJob?.cancel()
         debounceJob = scope.launch {

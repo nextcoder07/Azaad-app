@@ -10,7 +10,7 @@ class VoiceActivityDetector(
     private val sampleRateHz: Int = 16_000,
     private val preRollMs: Int = 300,
     private val minSpeechDurationMs: Int = 250,
-    silenceThresholdMs: Int = 1_000,
+    silenceThresholdMs: Int = 650,
     private val maxUtteranceDurationMs: Int = 45_000,
 ) {
     sealed class Event {
@@ -21,7 +21,7 @@ class VoiceActivityDetector(
     }
 
     @Volatile
-    private var endOfUtteranceSilenceMs: Int = silenceThresholdMs.coerceIn(500, 5000)
+    private var endOfUtteranceSilenceMs: Int = silenceThresholdMs.coerceIn(400, 3000)
 
     private val preRollMaxSamples = (sampleRateHz * preRollMs) / 1000
     private val minSpeechSamples = (sampleRateHz * minSpeechDurationMs) / 1000
@@ -40,7 +40,7 @@ class VoiceActivityDetector(
     private val resumeSpeechSamples = (sampleRateHz * 80) / 1000
 
     fun updateSilenceThresholdMs(ms: Int) {
-        endOfUtteranceSilenceMs = ms.coerceIn(500, 5000)
+        endOfUtteranceSilenceMs = ms.coerceIn(400, 3000)
     }
 
     @Synchronized

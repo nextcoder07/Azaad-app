@@ -36,7 +36,7 @@ data class UserPreferences(
     val theme: AppThemeMode = AppThemeMode.SYSTEM,
     val ttsSpeed: Float = 1.0f,
     val ttsVoiceName: String? = null,
-    val silenceThresholdMs: Int = 1000,
+    val silenceThresholdMs: Int = 650,
     val spokenFeedback: Boolean = true,
     val chromeEnabled: Boolean = true,
     val settingsEnabled: Boolean = true,
@@ -85,7 +85,7 @@ class LocalPreferencesRepository(
             theme = AppThemeMode.fromWire(prefs[Keys.THEME]),
             ttsSpeed = (prefs[Keys.TTS_SPEED] ?: 1.0f).coerceIn(0.7f, 1.4f),
             ttsVoiceName = prefs[Keys.TTS_VOICE],
-            silenceThresholdMs = (prefs[Keys.SILENCE_THRESHOLD_MS] ?: 1000).coerceIn(500, 5000),
+            silenceThresholdMs = (prefs[Keys.SILENCE_THRESHOLD_MS] ?: 650).coerceIn(400, 3000),
             spokenFeedback = prefs[Keys.SPOKEN_FEEDBACK] ?: true,
             chromeEnabled = prefs[Keys.CHROME_ENABLED] ?: true,
             settingsEnabled = prefs[Keys.SETTINGS_ENABLED] ?: true,
@@ -109,7 +109,7 @@ class LocalPreferencesRepository(
                 inputLanguage = "en",
                 responseLanguage = "en",
                 ttsSpeed = it.ttsSpeed.coerceIn(0.7f, 1.4f),
-                silenceThresholdMs = it.silenceThresholdMs.coerceIn(500, 5000),
+                silenceThresholdMs = it.silenceThresholdMs.coerceIn(400, 3000),
             )
         }
         context.prefsDataStore.edit { store ->
@@ -171,7 +171,7 @@ class SupabasePreferencesRepository(
             theme = AppThemeMode.fromWire(prefs[Keys.THEME]),
             ttsSpeed = (prefs[Keys.TTS_SPEED] ?: 1.0f).coerceIn(0.7f, 1.4f),
             ttsVoiceName = prefs[Keys.TTS_VOICE],
-            silenceThresholdMs = (prefs[Keys.SILENCE_THRESHOLD_MS] ?: 1000).coerceIn(500, 5000),
+            silenceThresholdMs = (prefs[Keys.SILENCE_THRESHOLD_MS] ?: 650).coerceIn(400, 3000),
             spokenFeedback = prefs[Keys.SPOKEN_FEEDBACK] ?: true,
             chromeEnabled = prefs[Keys.CHROME_ENABLED] ?: true,
             settingsEnabled = prefs[Keys.SETTINGS_ENABLED] ?: true,
@@ -216,7 +216,7 @@ class SupabasePreferencesRepository(
                 inputLanguage = "en",
                 responseLanguage = "en",
                 ttsSpeed = it.ttsSpeed.coerceIn(0.7f, 1.4f),
-                silenceThresholdMs = it.silenceThresholdMs.coerceIn(500, 5000),
+                silenceThresholdMs = it.silenceThresholdMs.coerceIn(400, 3000),
             )
         }
         saveLocal(updated, pendingSync = true)
@@ -269,7 +269,7 @@ class SupabasePreferencesRepository(
                 responseLanguage = "en",
                 theme = AppThemeMode.fromWire(dto.theme),
                 ttsSpeed = dto.ttsSpeed.coerceIn(0.7f, 1.4f),
-                silenceThresholdMs = dto.silenceThresholdMs.coerceIn(2500, 5000),
+                silenceThresholdMs = dto.silenceThresholdMs.coerceIn(400, 3000),
                 spokenFeedback = dto.spokenFeedback,
                 chromeEnabled = dto.chromeEnabled,
                 settingsEnabled = dto.settingsEnabled,

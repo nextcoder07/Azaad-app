@@ -17,6 +17,7 @@ enum class ProtectedCommandType {
     STOP_SCROLL,
     NAVIGATE_BACK,
     NAVIGATE_HOME,
+    SEARCH_GOOGLE_APP,
     SESSION_CONTROL,
     REJECTED,
 }
@@ -80,7 +81,13 @@ class ProtectedCommandParser {
 
         // Exact text entry into currently focused editable node
         extractExactTypePayload(trimmed, norm)?.let { payload ->
-            return ProtectedCommand(ProtectedCommandType.TYPE_TEXT, exactPayload = payload)
+            val digitConverted = convertSpokenDigits(payload)
+            return ProtectedCommand(ProtectedCommandType.TYPE_TEXT, exactPayload = digitConverted ?: payload)
+        }
+
+        // Bare numeric or spoken digit input (e.g. PIN / OTP entry without saying "type")
+        convertSpokenDigits(norm)?.let { digits ->
+            return ProtectedCommand(ProtectedCommandType.TYPE_TEXT, exactPayload = digits)
         }
 
         // Focus traversal
@@ -115,7 +122,12 @@ class ProtectedCommandParser {
         if (norm in setOf("go back", "back")) {
             return ProtectedCommand(ProtectedCommandType.NAVIGATE_BACK)
         }
-        if (norm in setOf("go home", "show home", "show home screen", "home screen", "go to home screen")) {
+        if (norm in setOf(
+            "go home", "show home", "show home screen", "home screen", "go to home screen",
+            "close app", "close the app", "close this app", "exit app", "exit the app", "exit this app",
+            "quit app", "quit the app", "close window", "close the window", "close current app",
+            "close it", "close this", "exit", "exit now",
+        )) {
             return ProtectedCommand(ProtectedCommandType.NAVIGATE_HOME)
         }
 
@@ -184,6 +196,33 @@ class ProtectedCommandParser {
         val simple = Regex("""^(?:click|tap|press) (?:the )?(.+?)(?: button| link| option)?$""").find(norm) ?: return null
         val target = restoreCase(original, simple.groupValues[1].trim())
         return target.takeIf { it.isNotEmpty() }?.let { it to null }
+    }
+
+    private fun convertSpokenDigits(input: String): String? {
+        val digitWordMap = mapOf(
+            "zero" to "0", "oh" to "0", "one" to "1", "two" to "2", "to" to "2", "too" to "2",
+            "three" to "3", "four" to "4", "for" to "4", "five" to "5",
+            "six" to "6", "seven" to "7", "eight" to "8", "ate" to "8", "nine" to "9",
+        )
+        val clean = input.lowercase().replace(Regex("[^a-z0-9\\s]"), " ")
+        val tokens = clean.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return null
+
+        val isAllDigitsOrWords = tokens.all { token ->
+            token in digitWordMap || token.all { it.isDigit() }
+        }
+        if (!isAllDigitsOrWords) return null
+
+        val sb = StringBuilder()
+        for (token in tokens) {
+            val mapped = digitWordMap[token]
+            if (mapped != null) {
+                sb.append(mapped)
+            } else {
+                sb.append(token)
+            }
+        }
+        return sb.toString().takeIf { it.isNotEmpty() }
     }
 
     private fun containsCompoundSeparator(norm: String): Boolean {

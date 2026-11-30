@@ -162,9 +162,40 @@ class WhatsAppOpenContactWorkflow(
 
     override suspend fun executeStep(step: WorkflowStep, context: WorkflowContext): StepExecutionResult {
         val contactName = step.targetDescription.orEmpty()
-        val (snap, match) = resolveTargetWithSingleRefresh(snapshotManager) {
+        var (snap, match) = resolveTargetWithSingleRefresh(snapshotManager) {
             whatsAppAdapter.findContactRow(it, contactName, step.ordinal)
         }
+
+        // Fallback: If contact is not visible in the initial list, use WhatsApp's search bar to find them
+        if (snap == null || match is TargetResolver.MatchResult.NotFound) {
+            val currentSnap = snap ?: snapshotManager.refreshSnapshot()
+            if (currentSnap != null) {
+                val searchControl = whatsAppAdapter.findContactSearchControl(currentSnap)
+                if (searchControl is TargetResolver.MatchResult.Unique) {
+                    actionExecutor.performClick(currentSnap.snapshotId, searchControl.element.candidateId)
+                    kotlinx.coroutines.delay(400)
+                    val searchOpenSnap = snapshotManager.refreshSnapshot()
+                    if (searchOpenSnap != null) {
+                        val editBox = searchOpenSnap.elements.firstOrNull { it.isVisible && it.isEditable }
+                        if (editBox != null) {
+                            actionExecutor.performSetText(
+                                snapshotId = searchOpenSnap.snapshotId,
+                                candidateId = editBox.candidateId,
+                                text = contactName,
+                                requireEmptyBeforeInsert = false,
+                            )
+                            kotlinx.coroutines.delay(700)
+                            val resultsSnap = snapshotManager.refreshSnapshot()
+                            if (resultsSnap != null) {
+                                snap = resultsSnap
+                                match = whatsAppAdapter.findContactRow(resultsSnap, contactName, step.ordinal)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (snap == null || match is TargetResolver.MatchResult.NotFound) {
             return StepExecutionResult.Failed(
                 AzaadFailure(

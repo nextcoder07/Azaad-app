@@ -1,7 +1,5 @@
 package com.azaad.app.ai.agent
 
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import com.azaad.app.accessibility.FocusAndScrollController
 import com.azaad.app.accessibility.SnapshotManager
 import com.azaad.app.ai.AgentProfile
@@ -16,6 +14,7 @@ import com.azaad.app.ai.tools.AgentToolRegistry
 import com.azaad.app.ai.tools.ToolExecutionContext
 import com.azaad.app.ai.tools.ToolExecutionStatus
 import com.azaad.app.ai.tools.ToolResult
+import com.azaad.app.ai.tools.ToolVerificationStatus
 import com.azaad.app.context.ContextEngine
 import com.azaad.app.core.AzaadLogger
 import com.azaad.app.runtime.CurrentScreenContext
@@ -23,6 +22,8 @@ import com.azaad.app.runtime.ScreenIntelligenceEngine
 import com.azaad.app.security.SecurityClassifier
 import com.azaad.app.security.SecurityMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.util.UUID
@@ -116,23 +117,29 @@ class AgentOrchestrator(
             taskObjective = instruction,
         )
 
+        val contextJsonString = contextEngine?.buildAgentContextJson(
+            latestTranscript = instruction,
+            activePackage = classification.packageName,
+            securityContext = classification,
+            snapshot = snapshot,
+            logicalTarget = focusAndScrollController?.lastLogicalTarget,
+        ) ?: initialContext.toString()
+
+        val parsedContextJson = runCatching {
+            Json.parseToJsonElement(contextJsonString) as? JsonObject
+        }.getOrNull() ?: initialContext
+
         val systemPrompt = promptAssembler?.assemble(
             profile = AgentProfile.GENERAL_ORCHESTRATION,
             securityContext = classification,
-            contextJson = contextEngine?.buildAgentContextJson(
-                latestTranscript = instruction,
-                activePackage = classification.packageName,
-                securityContext = classification,
-                snapshot = snapshot,
-                logicalTarget = focusAndScrollController?.lastLogicalTarget,
-            ) ?: initialContext.toString(),
+            contextJson = contextJsonString,
         )?.systemPrompt ?: AzaadAiPromptFramework.buildCompleteSystemPrompt()
 
         val initialRequest = AIRequest(
             requestId = taskId,
             systemPrompt = systemPrompt,
             userInstruction = instruction,
-            contextJson = initialContext,
+            contextJson = parsedContextJson,
             toolsJson = toolsJson,
         )
 
@@ -231,6 +238,32 @@ class AgentOrchestrator(
                     }
                 }
 
+                // Fast-complete single-step visual actions: if verified mutating tool succeeded,
+                // don't waste 1.5s on an unneeded LLM text-generation turn that will be discarded anyway.
+                val isQuestion = looksLikeQuestionOrSummary(instruction)
+                val hasVerifiedMutatingTool = currentTurnResults.any { (call, res) ->
+                    call.name in setOf("find_and_tap", "tap_element", "type_text", "press_back", "press_home") &&
+                        res.status == ToolExecutionStatus.SUCCESS &&
+                        res.verificationStatus == ToolVerificationStatus.VERIFIED
+                }
+                if (hasVerifiedMutatingTool && !isQuestion) {
+                    contextEngine?.recordCompletedTurn(
+                        userText = instruction,
+                        outcomeSummary = "Action completed.",
+                        securityContext = classification,
+                    )
+                    AzaadLogger.i(
+                        AzaadLogger.TAG_EXEC,
+                        "Fast-completing task $taskId after verified mutating tool: ${currentTurnResults.first().first.name}",
+                    )
+                    activeTaskId = null
+                    return AgentExecutionResult.Completed(
+                        finalAnswer = null,
+                        executedTools = executedToolsHistory,
+                        totalTurns = currentTurns,
+                    )
+                }
+
                 // Re-verify security before transmitting tool outputs back to AI
                 screenIntelligence.refreshFromSnapshot()
                 snapshot = snapshotManager?.refreshSnapshot() ?: snapshot
@@ -278,6 +311,21 @@ class AgentOrchestrator(
                 executedTools = executedToolsHistory,
             )
         }
+    }
+
+    private fun looksLikeQuestionOrSummary(transcript: String): Boolean {
+        val lower = transcript.lowercase().trim()
+        return lower.startsWith("what ") ||
+            lower.startsWith("who ") ||
+            lower.startsWith("why ") ||
+            lower.startsWith("how ") ||
+            lower.startsWith("where ") ||
+            lower.startsWith("when ") ||
+            lower.contains("summarize") ||
+            lower.contains("explain") ||
+            lower.contains("compare") ||
+            lower.contains("tell me") ||
+            lower.endsWith("?")
     }
 
     companion object {

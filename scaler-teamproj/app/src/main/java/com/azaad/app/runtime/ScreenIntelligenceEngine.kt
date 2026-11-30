@@ -46,6 +46,13 @@ class ScreenIntelligenceEngine(
         ) {
             return prev
         }
+
+        val isLauncher = resolvedPackage?.contains("launcher", ignoreCase = true) == true
+        val wasLauncher = prev.packageName?.contains("launcher", ignoreCase = true) == true
+        if (isLauncher && wasLauncher && snapshot == null) {
+            // Suppress continuous launcher layout animations from bumping generation
+            return prev
+        }
         val activeSnapshot = snapshot ?: snapshotManager.getCurrentOrBuild()
         val elements = activeSnapshot?.elements ?: emptyList()
 
