@@ -49,7 +49,7 @@ Prebuilt APKs (with preset demo configuration ready to use — no manual key ent
 | Priority | Option | Command / Steps | What it does |
 | :--- | :--- | :--- | :--- |
 | **Best (USB / Laptop)** | Release APK via ADB | `adb install -r scaler-teamproj/apk/azaad-release.apk` | Installs the signed release APK (`v2`/`v3`, non-debuggable) over USB. |
-| **Best (No Laptop / Shareable)** | Direct Release APK on Phone | Open [`azaad-release.apk`](./scaler-teamproj/apk/azaad-release.apk) from **Files → Downloads** (or via **Download Android APK** on `http://localhost:3000`) | Installs directly on any Android 8+ phone (enable **Install unknown apps**; tap **More details → Install anyway** if Play Protect prompts). |
+| **Best (No Laptop / Shareable)** | Direct Release APK on Phone | Open [`azaad-release.apk`](./scaler-teamproj/apk/azaad-release.apk) from **Files → Downloads** (or via **Download Android APK** on `http://localhost:3000`) | Installs directly on any Android 8+ phone: enable **Install unknown apps**; when Play Protect prompts, tap **More details → Install anyway** (tapping OK/Got it aborts). If Play Protect blocks silently, open **Google Play Store → Profile icon → Play Protect → Settings (gear) →** turn **Scan apps with Play Protect** OFF, install `azaad-release.apk`, then turn Play Protect back ON. |
 | **Fallback (Debug APK)** | Debug APK via ADB | `adb install -r scaler-teamproj/apk/azaad-debug.apk` | Installs the debuggable APK over USB. |
 | **Fallback (Build from Source)** | Gradle Build | `cd scaler-teamproj && ./gradlew assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk` | Compiles and installs the debug APK from Kotlin source (`.\gradlew.bat` on Windows). |
 

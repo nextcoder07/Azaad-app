@@ -126,8 +126,55 @@ async function handleInterpret(req, res) {
   }
 }
 
+async function handleYouTubeSearch(req, res, query) {
+  if (!query) return sendJson(res, 200, { ok: true, videos: [] });
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const html = await fetch(
+      `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+      {
+        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" },
+        signal: controller.signal,
+      }
+    ).then((r) => r.text());
+    clearTimeout(timer);
+
+    const match = html.match(/var ytInitialData = (\{.*?\});<\/script>/);
+    if (!match) return sendJson(res, 200, { ok: false, videos: [] });
+
+    const data = JSON.parse(match[1]);
+    const contents =
+      data?.contents?.twoColumnSearchResultsRenderer?.primaryContents
+        ?.sectionListRenderer?.contents?.[0]?.itemSectionRenderer?.contents || [];
+
+    const videos = [];
+    for (const item of contents) {
+      const v = item.videoRenderer;
+      if (!v || !v.videoId) continue;
+      videos.push({
+        videoId: v.videoId,
+        title: v.title?.runs?.map((r) => r.text).join("") || "YouTube Video",
+        channel: v.ownerText?.runs?.map((r) => r.text).join("") || "",
+        views: v.shortViewCountText?.simpleText || "",
+        duration: v.lengthText?.simpleText || "",
+        thumbnail: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+      });
+      if (videos.length >= 6) break;
+    }
+    return sendJson(res, 200, { ok: true, videos });
+  } catch (err) {
+    return sendJson(res, 200, { ok: false, videos: [], error: err.message });
+  }
+}
+
 const server = http.createServer((req, res) => {
-  const urlPath = (req.url || "/").split("?")[0];
+  const parsedUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  const urlPath = parsedUrl.pathname;
+
+  if (req.method === "GET" && urlPath === "/api/youtube") {
+    return handleYouTubeSearch(req, res, parsedUrl.searchParams.get("q") || "");
+  }
 
   if (req.method === "GET" && urlPath === "/api/health") {
     return sendJson(res, 200, {

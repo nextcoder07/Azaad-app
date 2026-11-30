@@ -3,193 +3,222 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Azaad — Voice-Operated Android Assistant</title>
+  <title>Azaad</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-          <line x1="12" y1="19" x2="12" y2="22"/>
-        </svg>
+  <div class="app-shell">
+    <!-- Top App Bar -->
+    <header class="azaad-topbar">
+      <h1 class="azaad-title">Azaad</h1>
+      <div class="topbar-right">
+        <a id="apkDownloadBtn" class="icon-link" href="/apk/azaad-release.apk" title="Download Android APK">APK</a>
+        <button type="button" id="openSettingsBtn" class="icon-btn" title="Settings" aria-label="Settings">&#9881;</button>
       </div>
-      <div>
-        <h1>Azaad</h1>
-        <p class="subtitle">Hands-Free Voice Accessibility Assistant &bull; Interactive Prototype</p>
-      </div>
-    </div>
-    <div class="topbar-actions">
-      <span id="keyStatusPill" class="pill pill-warn">Key not set (Local mode active)</span>
-      <a id="apkDownloadBtn" class="btn btn-outline" href="https://github.com/nextcoder07/Azaad-app/raw/main/scaler-teamproj/apk/azaad-debug.apk" target="_blank" rel="noopener">
-        Download Android APK
-      </a>
-    </div>
-  </header>
+    </header>
 
-  <section class="demo-banner">
-    <div class="demo-banner-text">
-      <strong>Android App Interactive Web Demo</strong>
-      <span>
-        Azaad is a native Android Accessibility app (<code>azaad-release.apk</code>). This website demonstrates how Azaad parses voice commands locally (<code>FAST_LOCAL</code>) and executes step-by-step Android workflows. Install the APK for full real-device hands-free control.
-      </span>
-    </div>
-    <div class="pipeline-pills">
-      <span class="pill pill-info">1. Voice / Text</span>
-      <span class="pill pill-ok">2. Local Parser (No Key)</span>
-      <span class="pill pill-info">3. Accessibility Plan</span>
-      <span class="pill pill-ok">4. Android Action</span>
-    </div>
-  </section>
-
-  <main class="workspace">
-    <!-- Left: Azaad Android App Console -->
-    <section class="azaad-panel">
-      <div class="panel-header">
-        <div>
-          <span class="badge badge-live" id="sessionBadge">LISTENING</span>
-          <span class="badge badge-muted" id="routeBadge">FAST_LOCAL READY</span>
+    <main class="azaad-content">
+      <!-- Tab: Home (ActiveSessionScreen) -->
+      <section class="tab-pane active" id="tab-home">
+        <div class="azaad-card">
+          <div class="card-head">
+            <span class="task-goal">Azaad Session</span>
+            <span id="sessionStateBadge" class="status-pill pill-ok">ACTIVE</span>
+          </div>
+          <div id="micStatusLine" class="mic-line">Microphone capturing (English)</div>
+          <div id="activeAppLine" class="muted-note">Current application: Azaad</div>
+          <div id="taskStateLine" class="muted-note">Task state: IDLE</div>
         </div>
-        <button id="toggleListeningBtn" class="btn btn-sm btn-secondary">Pause</button>
-      </div>
 
-      <!-- Navigation Tabs matching Azaad Android app -->
-      <nav class="app-tabs" role="tablist">
-        <button class="tab-btn active" data-tab="home">Home</button>
-        <button class="tab-btn" data-tab="apps">Applications</button>
-        <button class="tab-btn" data-tab="activity">Activity</button>
-        <button class="tab-btn" data-tab="settings">Settings</button>
-      </nav>
-
-      <!-- Tab: Home -->
-      <div class="tab-pane active" id="tab-home">
-        <div class="card">
-          <div class="card-label">Voice / Command Input</div>
-          <form id="commandForm" class="command-bar">
+        <form id="commandForm" class="azaad-card transcript-card">
+          <div class="card-head">
+            <span class="task-goal">Last recognized instruction</span>
+            <span id="routeUsedPill" class="status-pill pill-info">READY</span>
+          </div>
+          <div class="transcript-row">
             <input
               id="commandInput"
               type="text"
-              placeholder='Try "Open YouTube and search MrBeast" or "Open Chrome"'
+              placeholder='Speak or enter instruction (e.g. "Open YouTube and search MrBeast")'
               autocomplete="off"
             />
-            <button type="button" id="micBtn" class="btn btn-icon" title="Speak using browser mic">Mic</button>
-            <button type="submit" class="btn btn-primary">Run</button>
-          </form>
-          <div class="chip-row" id="sampleChips">
-            <button type="button" class="chip" data-cmd="Open YouTube and search MrBeast">Open YouTube &amp; search MrBeast</button>
-            <button type="button" class="chip" data-cmd="Open Chrome">Open Chrome</button>
-            <button type="button" class="chip" data-cmd="Search operating systems">Search operating systems</button>
-            <button type="button" class="chip" data-cmd="Create new tab">Create new tab</button>
-            <button type="button" class="chip" data-cmd="Scroll down">Scroll down</button>
-            <button type="button" class="chip" data-cmd="Open WhatsApp">Open WhatsApp</button>
-            <button type="button" class="chip" data-cmd="Open chat with Rahul">Open chat with Rahul</button>
-            <button type="button" class="chip" data-cmd="Type Hello from Azaad">Type message</button>
-            <button type="button" class="chip" data-cmd="Send">Send</button>
-            <button type="button" class="chip" data-cmd="Turn on Wi-Fi">Turn on Wi-Fi</button>
-            <button type="button" class="chip" data-cmd="Go back">Go back</button>
+            <button type="button" id="micBtn" class="btn-mic" title="Speak">&#127908;</button>
           </div>
-        </div>
+          <div id="sampleChips" class="quick-row">
+            <button type="button" class="quick-link" data-cmd="Open YouTube and search MrBeast">Open YouTube &amp; search MrBeast</button>
+            <button type="button" class="quick-link" data-cmd="Open Chrome">Open Chrome</button>
+            <button type="button" class="quick-link" data-cmd="Search operating systems">Search web</button>
+            <button type="button" class="quick-link" data-cmd="Open WhatsApp">Open WhatsApp</button>
+          </div>
+        </form>
 
-        <div class="card" id="taskCard">
-          <div class="card-title-row">
-            <span class="card-label">Current Task</span>
-            <span id="routeUsedPill" class="pill pill-info">Awaiting command</span>
+        <div class="azaad-card" id="taskCard">
+          <div class="card-head">
+            <span class="task-goal" id="taskGoal">Current task: Ready</span>
           </div>
-          <p class="task-goal" id="taskGoal">Speak or run a command to see Azaad's deterministic step plan.</p>
           <ul class="step-list" id="stepList"></ul>
         </div>
 
-        <div class="card">
-          <div class="card-title-row">
-            <span class="card-label">Latest Outcome</span>
-            <span id="outcomeBadge" class="pill pill-ok">READY</span>
+        <div class="azaad-card">
+          <div class="card-head">
+            <span class="task-goal">Latest outcome</span>
+            <span id="outcomeBadge" class="status-pill pill-ok">READY</span>
           </div>
-          <p class="outcome-text" id="outcomeText">All deterministic local workflows run with zero API keys.</p>
+          <p class="outcome-text" id="outcomeText">Listening for your voice instruction.</p>
         </div>
-      </div>
+
+        <!-- Live Target App Viewport -->
+        <div class="azaad-card live-app-card">
+          <div class="card-head">
+            <span class="muted-pkg" id="phoneActivePkg">com.azaad.app</span>
+            <span class="muted-pkg" id="phoneStatusIcons">Wi-Fi &bull; 86%</span>
+          </div>
+          <div class="phone-screen" id="phoneScreen"></div>
+          <div class="phone-navbar">
+            <button type="button" class="nav-dot" data-cmd="Go back" title="Back">&#9664;</button>
+            <button type="button" class="nav-dot" data-cmd="Go home" title="Home">&#9679;</button>
+            <button type="button" class="nav-dot" data-cmd="Show tabs" title="Tabs">&#9632;</button>
+          </div>
+        </div>
+      </section>
 
       <!-- Tab: Applications -->
-      <div class="tab-pane" id="tab-apps">
-        <div class="card">
-          <div class="card-label">Supported &amp; Discovered Apps</div>
+      <section class="tab-pane" id="tab-apps">
+        <div class="azaad-card">
+          <div class="task-goal">Applications</div>
           <div class="apps-grid">
-            <div class="app-tile" data-open="youtube">
-              <strong>YouTube</strong>
-              <span>Search &amp; video playback</span>
-            </div>
-            <div class="app-tile" data-open="chrome">
-              <strong>Chrome</strong>
-              <span>Search, URLs, tabs, scroll</span>
-            </div>
-            <div class="app-tile" data-open="whatsapp">
-              <strong>WhatsApp</strong>
-              <span>Open chats, compose, send</span>
-            </div>
-            <div class="app-tile" data-open="settings">
-              <strong>Android Settings</strong>
-              <span>Wi-Fi, Bluetooth, toggles</span>
-            </div>
-            <div class="app-tile" data-open="files">
-              <strong>Files</strong>
-              <span>Downloads, documents</span>
-            </div>
+            <div class="app-tile" data-open="youtube"><strong>YouTube</strong><span>Search &amp; play videos</span></div>
+            <div class="app-tile" data-open="chrome"><strong>Chrome</strong><span>Search, tabs &amp; pages</span></div>
+            <div class="app-tile" data-open="whatsapp"><strong>WhatsApp</strong><span>Chats &amp; messages</span></div>
+            <div class="app-tile" data-open="settings"><strong>Settings</strong><span>Wi-Fi &amp; Bluetooth</span></div>
+            <div class="app-tile" data-open="files"><strong>Files</strong><span>Downloads &amp; APKs</span></div>
           </div>
         </div>
-      </div>
+      </section>
 
       <!-- Tab: Activity -->
-      <div class="tab-pane" id="tab-activity">
-        <div class="card">
-          <div class="card-title-row">
-            <span class="card-label">Execution History</span>
-            <button id="clearActivityBtn" class="btn btn-sm btn-secondary">Clear</button>
+      <section class="tab-pane" id="tab-activity">
+        <div class="azaad-card">
+          <div class="card-head">
+            <span class="task-goal">Activity</span>
+            <button id="clearActivityBtn" class="btn-text" type="button">Clear</button>
           </div>
           <ul id="activityList" class="activity-list">
-            <li class="activity-empty">No commands executed yet.</li>
+            <li class="activity-empty">No recent activity.</li>
           </ul>
         </div>
-      </div>
+      </section>
 
-      <!-- Tab: Settings -->
-      <div class="tab-pane" id="tab-settings">
-        <div class="card">
-          <div class="card-label">Optional OpenAI Key (AI Fallback Only)</div>
-          <p class="muted-note">
-            Azaad starts without any secret keys. Deterministic local commands work immediately.
-            Only open-ended AI fallback commands require an OpenAI API key.
-          </p>
-          <div class="settings-row">
-            <input id="apiKeyInput" type="password" placeholder="sk-... (optional, stored only in browser session)" />
-            <button id="saveKeyBtn" class="btn btn-primary btn-sm">Save</button>
-            <button id="clearKeyBtn" class="btn btn-secondary btn-sm">Clear</button>
-          </div>
+      <!-- Tab: Settings (matching SettingsScreen.kt) -->
+      <section class="tab-pane" id="tab-settings">
+        <h2 class="settings-heading">Settings</h2>
+
+        <!-- 1. Voice -->
+        <div class="azaad-card">
+          <div class="task-goal">Voice</div>
+          <div class="setting-row-kv"><span>Input language</span><span class="status-pill pill-info">English only</span></div>
+          <div class="setting-row-kv"><span>Response language</span><span class="status-pill pill-info">English only</span></div>
+          <div class="setting-row-kv"><span>Auto language detection</span><span class="status-pill pill-muted">Disabled</span></div>
+
+          <label class="slider-label" for="ttsSpeedRange">
+            Speech speed: <strong id="ttsSpeedVal">1.0x</strong>
+          </label>
+          <input id="ttsSpeedRange" type="range" min="0.7" max="1.4" step="0.1" value="1.0" />
+
+          <label class="slider-label" for="silenceRange">
+            End-of-utterance silence threshold: <strong id="silenceVal">1000 ms</strong>
+          </label>
+          <input id="silenceRange" type="range" min="500" max="5000" step="250" value="1000" />
+
           <label class="checkbox-row">
             <input type="checkbox" id="ttsToggle" checked />
-            <span>Spoken feedback (browser TTS)</span>
+            <span>Spoken feedback</span>
+          </label>
+          <label class="checkbox-row">
+            <input type="checkbox" id="blockRemoteSttToggle" checked />
+            <span>Block remote STT on protected pages</span>
           </label>
         </div>
-      </div>
-    </section>
 
-    <!-- Right: Simulated Android Device Screen -->
-    <section class="phone-panel">
-      <div class="phone-frame">
-        <div class="phone-statusbar">
-          <span>12:40</span>
-          <span id="phoneActivePkg">com.azaad.launcher</span>
-          <span id="phoneStatusIcons">Wi-Fi &bull; 86%</span>
+        <!-- 2. Applications -->
+        <div class="azaad-card">
+          <div class="task-goal">Applications</div>
+          <label class="checkbox-row"><input type="checkbox" checked /><span>Chrome</span></label>
+          <label class="checkbox-row"><input type="checkbox" checked /><span>YouTube</span></label>
+          <label class="checkbox-row"><input type="checkbox" checked /><span>WhatsApp</span></label>
+          <label class="checkbox-row"><input type="checkbox" checked /><span>Android Settings</span></label>
+          <label class="checkbox-row"><input type="checkbox" checked /><span>Files by Google</span></label>
         </div>
-        <div class="phone-screen" id="phoneScreen"></div>
-        <div class="phone-navbar">
-          <button type="button" class="nav-dot" data-cmd="Go back" title="Back">&#9664;</button>
-          <button type="button" class="nav-dot" data-cmd="Go home" title="Home">&#9679;</button>
-          <button type="button" class="nav-dot" data-cmd="Show tabs" title="Tabs">&#9632;</button>
+
+        <!-- 3. Session -->
+        <div class="azaad-card">
+          <div class="task-goal">Session</div>
+          <div class="setting-row-kv"><span>Wake mode</span><span class="status-pill pill-ok">Continuous VAD</span></div>
+          <div class="setting-row-kv"><span>Idle STT usage</span><span class="status-pill pill-ok">0 requests</span></div>
         </div>
-      </div>
-    </section>
-  </main>
+
+        <!-- 4. AI and connectivity (On-Device) -->
+        <div class="azaad-card">
+          <div class="card-head">
+            <span class="task-goal">AI and connectivity (On-Device)</span>
+            <span id="keyStatusPill" class="status-pill pill-warn">Key not set</span>
+          </div>
+          <p class="muted-note" id="keyLabelText">Enter OpenAI API Key (sk-...)</p>
+          <div class="settings-row">
+            <input id="apiKeyInput" type="password" placeholder="sk-..." />
+            <button id="saveKeyBtn" class="btn-pill-sm" type="button">Save key</button>
+          </div>
+          <div class="settings-actions-row">
+            <button id="testAiBtn" class="btn-outline-sm" type="button">Test AI</button>
+            <button id="clearKeyBtn" class="btn-text" type="button">Remove saved OpenAI key</button>
+          </div>
+          <p class="muted-note" id="apiTestNote"></p>
+        </div>
+
+        <!-- 5. Appearance -->
+        <div class="azaad-card">
+          <div class="task-goal">Appearance</div>
+          <div class="theme-chips">
+            <button type="button" class="quick-link active-chip" data-theme="dark">Dark</button>
+            <button type="button" class="quick-link" data-theme="light">Light</button>
+            <button type="button" class="quick-link" data-theme="system">System</button>
+          </div>
+        </div>
+
+        <!-- 6. Privacy -->
+        <div class="azaad-card">
+          <div class="task-goal">Privacy</div>
+          <p class="muted-note">No accessibility trees or screen text are stored or sent to AI without explicit fallback.</p>
+          <div class="settings-actions-row">
+            <button id="deleteHistoryBtn" class="btn-outline-sm" type="button">Delete history</button>
+            <button id="clearTempBtn" class="btn-outline-sm" type="button">Clear temp data</button>
+          </div>
+        </div>
+
+        <!-- 7. Account & Android APK -->
+        <div class="azaad-card">
+          <div class="task-goal">Account &amp; Android APK</div>
+          <div class="setting-row-kv"><span>Profile</span><span class="muted-note">Local Owner</span></div>
+          <a class="btn-primary-pill apk-link" href="/apk/azaad-release.apk">Download Android APK (azaad-release.apk)</a>
+        </div>
+      </section>
+    </main>
+
+    <!-- Primary Action Pill Button -->
+    <div class="cta-wrap">
+      <button type="button" id="toggleListeningBtn" class="btn-primary-pill">
+        <span id="sessionBadge">Done Speaking (Interpret Now)</span>
+      </button>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" role="tablist">
+      <button class="tab-btn active" data-tab="home">Home</button>
+      <button class="tab-btn" data-tab="apps">Applications</button>
+      <button class="tab-btn" data-tab="activity">Activity</button>
+      <button class="tab-btn" data-tab="settings">Settings</button>
+    </nav>
+  </div>
 
   <script src="/app.js"></script>
 </body>

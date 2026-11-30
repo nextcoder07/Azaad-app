@@ -3,9 +3,13 @@ const state = {
   activeApp: "launcher",
   history: ["launcher"],
   youtubeQuery: "",
-  chromeTabs: [{ title: "Google", url: "https://www.google.com" }],
+  youtubeVideos: [],
+  youtubePlayingId: null,
+  youtubeLoading: false,
+  chromeTabs: [{ title: "Google", url: "https://www.google.com", results: [], article: null }],
   activeChromeTab: 0,
   chromeQuery: "",
+  chromeLoading: false,
   whatsappChat: null,
   whatsappDraft: "",
   whatsappMessages: {
@@ -50,6 +54,17 @@ const els = {
   apiKeyInput: document.getElementById("apiKeyInput"),
   saveKeyBtn: document.getElementById("saveKeyBtn"),
   clearKeyBtn: document.getElementById("clearKeyBtn"),
+  testAiBtn: document.getElementById("testAiBtn"),
+  apiTestNote: document.getElementById("apiTestNote"),
+  keyLabelText: document.getElementById("keyLabelText"),
+  ttsSpeedRange: document.getElementById("ttsSpeedRange"),
+  ttsSpeedVal: document.getElementById("ttsSpeedVal"),
+  silenceRange: document.getElementById("silenceRange"),
+  silenceVal: document.getElementById("silenceVal"),
+  deleteHistoryBtn: document.getElementById("deleteHistoryBtn"),
+  clearTempBtn: document.getElementById("clearTempBtn"),
+  activeAppLine: document.getElementById("activeAppLine"),
+  taskStateLine: document.getElementById("taskStateLine"),
   ttsToggle: document.getElementById("ttsToggle"),
   toggleListeningBtn: document.getElementById("toggleListeningBtn"),
   sessionBadge: document.getElementById("sessionBadge"),
@@ -61,7 +76,7 @@ function speak(text) {
   try {
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
-    utter.rate = 1.05;
+    utter.rate = Number(els.ttsSpeedRange?.value || 1.0);
     window.speechSynthesis.speak(utter);
   } catch {
     // Ignore browser TTS restrictions
@@ -79,11 +94,13 @@ function setApp(appName) {
 function updateKeyUI() {
   const hasKey = Boolean(state.apiKey || state.serverHasKey);
   if (hasKey) {
-    els.keyStatusPill.textContent = "API Key Active (AI fallback enabled)";
-    els.keyStatusPill.className = "pill pill-ok";
+    els.keyStatusPill.textContent = "API Key Active";
+    els.keyStatusPill.className = "status-pill pill-ok";
+    if (els.keyLabelText) els.keyLabelText.textContent = "Change OpenAI API Key (Active)";
   } else {
-    els.keyStatusPill.textContent = "Key not set (Local mode active)";
-    els.keyStatusPill.className = "pill pill-warn";
+    els.keyStatusPill.textContent = "Key not set";
+    els.keyStatusPill.className = "status-pill pill-warn";
+    if (els.keyLabelText) els.keyLabelText.textContent = "Enter OpenAI API Key (sk-...)";
   }
 }
 
@@ -137,6 +154,8 @@ function escapeHtml(str) {
 
 function renderPhone() {
   els.phoneActivePkg.textContent = PACKAGE_NAMES[state.activeApp] || PACKAGE_NAMES.launcher;
+  if (els.activeAppLine) els.activeAppLine.textContent = `Current application: ${state.activeApp}`;
+  if (els.taskStateLine) els.taskStateLine.textContent = `Task state: COMPLETED`;
   els.phoneStatusIcons.textContent = `${state.wifiEnabled ? "Wi-Fi" : "No Wi-Fi"} • ${state.bluetoothEnabled ? "BT" : "No BT"} • 86%`;
 
   let html = "";
@@ -153,33 +172,68 @@ function renderPhone() {
     `;
   } else if (state.activeApp === "youtube") {
     const q = state.youtubeQuery || "Recommended Videos";
-    const items = state.youtubeQuery
-      ? [
-          `${state.youtubeQuery} — Official Video`,
-          `${state.youtubeQuery} Highlights (2026)`,
-          `Top Moments: ${state.youtubeQuery}`,
-          `Behind the Scenes: ${state.youtubeQuery}`,
-        ]
-      : ["Trending on YouTube", "Tech & Accessibility Demos", "Music Mix", "Live Coding"];
+    const playerHtml = state.youtubePlayingId
+      ? `<iframe class="sim-iframe" src="https://www.youtube.com/embed/${encodeURIComponent(state.youtubePlayingId)}?autoplay=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>`
+      : state.youtubeQuery
+        ? `<iframe class="sim-iframe" src="https://www.youtube.com/embed?listType=search&list=${encodeURIComponent(state.youtubeQuery)}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`
+        : "";
+    const videosHtml = state.youtubeLoading
+      ? `<div class="sim-card"><strong>Loading real YouTube results...</strong><span>Fetching videos for "${escapeHtml(q)}"</span></div>`
+      : state.youtubeVideos.length > 0
+        ? state.youtubeVideos
+            .slice(state.scrollOffset)
+            .map(
+              (v) => `
+            <div class="sim-card sim-video-card" data-play-yt="${escapeHtml(v.videoId)}">
+              <img class="sim-thumb" src="${escapeHtml(v.thumbnail)}" alt="" />
+              <div>
+                <strong>${escapeHtml(v.title)}</strong>
+                <span>${escapeHtml(v.channel)} ${v.views ? "• " + escapeHtml(v.views) : ""}</span>
+              </div>
+            </div>`
+            )
+            .join("")
+        : `<div class="sim-card"><strong>${state.youtubeQuery ? `YouTube Search: ${escapeHtml(q)}` : "Trending on YouTube"}</strong><span>${state.youtubeQuery ? "Live player embedded above. Tap a video or say 'scroll down'." : "Try 'Open YouTube and search MrBeast'."}</span></div>`;
     html = `
-      <div class="sim-header"><span>YouTube</span><span>${state.youtubeQuery ? "Search Results" : "Home"}</span></div>
+      <div class="sim-header"><span>YouTube (Live)</span><span>${state.youtubeQuery ? "Results" : "Home"}</span></div>
       <div class="sim-searchbar">Search YouTube: ${escapeHtml(q)}</div>
-      ${items.slice(state.scrollOffset).map((t) => `<div class="sim-card"><strong>${escapeHtml(t)}</strong><span>Tap or say "scroll down"</span></div>`).join("")}
+      ${playerHtml}
+      ${videosHtml}
     `;
   } else if (state.activeApp === "chrome") {
     const tab = state.chromeTabs[state.activeChromeTab] || state.chromeTabs[0];
-    const items = state.chromeQuery
-      ? [
-          `${state.chromeQuery} - Wikipedia`,
-          `Understanding ${state.chromeQuery}`,
-          `${state.chromeQuery} Guide & Examples`,
-          `Latest News on ${state.chromeQuery}`,
-        ]
-      : ["Google Search", "Top Headlines", "Bookmarks", "Downloads"];
+    let bodyHtml = "";
+    if (state.chromeLoading) {
+      bodyHtml = `<div class="sim-card"><strong>Loading live web results...</strong><span>Fetching "${escapeHtml(state.chromeQuery)}"</span></div>`;
+    } else if (tab.article) {
+      bodyHtml = `
+        <div class="sim-article">
+          ${tab.article.thumbnail ? `<img src="${escapeHtml(tab.article.thumbnail)}" alt="" />` : ""}
+          <h3>${escapeHtml(tab.article.title)}</h3>
+          <p>${escapeHtml(tab.article.extract)}</p>
+          <a class="btn btn-sm btn-outline" href="${escapeHtml(tab.article.url)}" target="_blank" rel="noopener">Open Full Page</a>
+        </div>
+      `;
+    } else if (tab.results && tab.results.length > 0) {
+      bodyHtml = tab.results
+        .slice(state.scrollOffset)
+        .map(
+          (r, idx) => `
+          <div class="sim-card sim-link-card" data-open-wiki="${escapeHtml(r.title)}">
+            <strong>${idx + 1 + state.scrollOffset}. ${escapeHtml(r.title)}</strong>
+            <span>${escapeHtml(r.snippet)}</span>
+          </div>`
+        )
+        .join("");
+    } else {
+      bodyHtml = `
+        <div class="sim-card"><strong>Chrome Ready</strong><span>Try "Search operating systems" or "Create new tab".</span></div>
+      `;
+    }
     html = `
-      <div class="sim-header"><span>Chrome</span><span>Tabs: ${state.chromeTabs.length}</span></div>
+      <div class="sim-header"><span>Chrome (Live)</span><span>Tabs: ${state.chromeTabs.length}</span></div>
       <div class="sim-searchbar">${escapeHtml(tab.url)}</div>
-      ${items.slice(state.scrollOffset).map((t) => `<div class="sim-card"><strong>${escapeHtml(t)}</strong><span>${escapeHtml(tab.title)}</span></div>`).join("")}
+      ${bodyHtml}
     `;
   } else if (state.activeApp === "whatsapp") {
     if (!state.whatsappChat) {
@@ -236,11 +290,12 @@ function parseAndExecuteLocal(raw) {
     const q = m[1].trim();
     setApp("youtube");
     state.youtubeQuery = q;
+    fetchLiveYouTube(q);
     return {
       goal: `Search YouTube for "${q}"`,
       steps: [
         { label: "YouTube becomes active", status: "COMPLETED" },
-        { label: `YouTube searches "${q}"`, status: "COMPLETED" },
+        { label: `YouTube loads live results for "${q}"`, status: "COMPLETED" },
       ],
       reply: `Searched YouTube for ${q}.`,
     };
@@ -251,12 +306,12 @@ function parseAndExecuteLocal(raw) {
     const q = m[1].trim();
     setApp("chrome");
     state.chromeQuery = q;
-    state.chromeTabs[state.activeChromeTab] = { title: `${q} - Search`, url: `https://www.google.com/search?q=${encodeURIComponent(q)}` };
+    fetchLiveWebSearch(q);
     return {
       goal: `Search Chrome for "${q}"`,
       steps: [
         { label: "Chrome becomes active", status: "COMPLETED" },
-        { label: `Chrome navigates to search results for "${q}"`, status: "COMPLETED" },
+        { label: `Chrome loads live results for "${q}"`, status: "COMPLETED" },
       ],
       reply: `Searched Chrome for ${q}.`,
     };
@@ -291,18 +346,19 @@ function parseAndExecuteLocal(raw) {
     const q = m[1].trim();
     if (state.activeApp === "youtube") {
       state.youtubeQuery = q;
+      fetchLiveYouTube(q);
       return {
         goal: `Search YouTube for "${q}"`,
-        steps: [{ label: `YouTube displays results for "${q}"`, status: "COMPLETED" }],
+        steps: [{ label: `YouTube loads live results for "${q}"`, status: "COMPLETED" }],
         reply: `Searched YouTube for ${q}.`,
       };
     }
     setApp("chrome");
     state.chromeQuery = q;
-    state.chromeTabs[state.activeChromeTab] = { title: `${q} - Search`, url: `https://www.google.com/search?q=${encodeURIComponent(q)}` };
+    fetchLiveWebSearch(q);
     return {
       goal: `Search Chrome for "${q}"`,
-      steps: [{ label: `Chrome searches "${q}"`, status: "COMPLETED" }],
+      steps: [{ label: `Chrome loads live results for "${q}"`, status: "COMPLETED" }],
       reply: `Searched Chrome for ${q}.`,
     };
   }
@@ -310,7 +366,7 @@ function parseAndExecuteLocal(raw) {
   // Chrome tabs
   if (["new tab", "create tab", "create new tab", "open new tab", "open a new tab"].includes(norm)) {
     setApp("chrome");
-    state.chromeTabs.push({ title: "New Tab", url: "chrome://newtab" });
+    state.chromeTabs.push({ title: "New Tab", url: "chrome://newtab", results: [], article: null });
     state.activeChromeTab = state.chromeTabs.length - 1;
     state.chromeQuery = "";
     return {
@@ -496,6 +552,10 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
   });
 });
 
+document.getElementById("openSettingsBtn")?.addEventListener("click", () => {
+  document.querySelector('.tab-btn[data-tab="settings"]')?.click();
+});
+
 document.querySelectorAll(".app-tile[data-open]").forEach((tile) => {
   tile.addEventListener("click", () => runCommand(`Open ${tile.dataset.open}`));
 });
@@ -527,10 +587,58 @@ els.clearActivityBtn.addEventListener("click", () => {
 });
 
 els.toggleListeningBtn.addEventListener("click", () => {
+  const pendingText = els.commandInput.value.trim();
+  if (pendingText) {
+    els.commandInput.value = "";
+    runCommand(pendingText);
+    return;
+  }
   state.listening = !state.listening;
-  els.sessionBadge.textContent = state.listening ? "LISTENING" : "STANDBY";
-  els.sessionBadge.className = `badge ${state.listening ? "badge-live" : "badge-muted"}`;
-  els.toggleListeningBtn.textContent = state.listening ? "Pause" : "Resume";
+  els.sessionBadge.textContent = state.listening ? "Done Speaking (Interpret Now)" : "Start Listening";
+});
+
+els.ttsSpeedRange?.addEventListener("input", () => {
+  if (els.ttsSpeedVal) els.ttsSpeedVal.textContent = `${Number(els.ttsSpeedRange.value).toFixed(1)}x`;
+});
+
+els.silenceRange?.addEventListener("input", () => {
+  if (els.silenceVal) els.silenceVal.textContent = `${els.silenceRange.value} ms`;
+});
+
+els.testAiBtn?.addEventListener("click", async () => {
+  if (!state.apiKey && !state.serverHasKey) {
+    if (els.apiTestNote) els.apiTestNote.textContent = "OpenAI API key not set.";
+    return;
+  }
+  if (els.apiTestNote) els.apiTestNote.textContent = "Testing AI connection...";
+  const res = await fetch("/api/interpret", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transcript: "Say Azaad AI test passed.", activeApp: "azaad", apiKey: state.apiKey }),
+  }).then((r) => r.json()).catch(() => ({ ok: false, message: "Connection failed." }));
+  if (els.apiTestNote) els.apiTestNote.textContent = res.ok ? `AI ready: ${res.outputText}` : res.message;
+});
+
+els.deleteHistoryBtn?.addEventListener("click", () => {
+  state.activity = [];
+  els.activityList.innerHTML = '<li class="activity-empty">No recent activity.</li>';
+});
+
+els.clearTempBtn?.addEventListener("click", () => {
+  state.youtubeQuery = "";
+  state.youtubeVideos = [];
+  state.youtubePlayingId = null;
+  state.chromeQuery = "";
+  state.whatsappDraft = "";
+  renderPhone();
+});
+
+document.querySelectorAll("[data-theme]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-theme]").forEach((b) => b.classList.remove("active-chip"));
+    btn.classList.add("active-chip");
+    document.body.classList.toggle("light-theme", btn.dataset.theme === "light");
+  });
 });
 
 // Browser Web Speech API mic input
@@ -574,6 +682,89 @@ fetch("/api/health")
     // Pure static hosting (e.g. Vercel): local deterministic commands still work
     updateKeyUI();
   });
+
+async function fetchLiveYouTube(query) {
+  state.youtubeLoading = true;
+  state.youtubePlayingId = null;
+  state.youtubeVideos = [];
+  renderPhone();
+  try {
+    const res = await fetch(`/api/youtube?q=${encodeURIComponent(query)}`);
+    const data = await res.json();
+    if (data.ok && Array.isArray(data.videos)) {
+      state.youtubeVideos = data.videos;
+      if (data.videos.length > 0) {
+        state.youtubePlayingId = data.videos[0].videoId;
+      }
+    }
+  } catch {
+    // Fallback to embedded search iframe if backend API is absent (e.g. static Vercel)
+  } finally {
+    state.youtubeLoading = false;
+    renderPhone();
+  }
+}
+
+async function fetchLiveWebSearch(query) {
+  state.chromeLoading = true;
+  const tab = state.chromeTabs[state.activeChromeTab];
+  tab.title = `${query} - Search`;
+  tab.url = `https://en.wikipedia.org/w/index.php?search=${encodeURIComponent(query)}`;
+  tab.results = [];
+  tab.article = null;
+  renderPhone();
+  try {
+    const url = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&format=json&origin=*`;
+    const data = await fetch(url).then((r) => r.json());
+    const items = (data?.query?.search || []).slice(0, 6).map((item) => ({
+      title: item.title,
+      snippet: item.snippet.replace(/<[^>]+>/g, ""),
+    }));
+    tab.results = items;
+  } catch {
+    tab.results = [{ title: query, snippet: "Could not fetch live search results offline." }];
+  } finally {
+    state.chromeLoading = false;
+    renderPhone();
+  }
+}
+
+async function openLiveWikiArticle(title) {
+  state.chromeLoading = true;
+  const tab = state.chromeTabs[state.activeChromeTab];
+  tab.title = title;
+  tab.url = `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(" ", "_"))}`;
+  renderPhone();
+  try {
+    const data = await fetch(
+      `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`
+    ).then((r) => r.json());
+    tab.article = {
+      title: data.title || title,
+      extract: data.extract || "Article loaded.",
+      thumbnail: data.thumbnail?.source || null,
+      url: data.content_urls?.desktop?.page || tab.url,
+    };
+  } catch {
+    tab.article = { title, extract: "Unable to load article summary.", thumbnail: null, url: tab.url };
+  } finally {
+    state.chromeLoading = false;
+    renderPhone();
+  }
+}
+
+els.phoneScreen.addEventListener("click", (e) => {
+  const ytCard = e.target.closest("[data-play-yt]");
+  if (ytCard) {
+    state.youtubePlayingId = ytCard.dataset.playYt;
+    renderPhone();
+    return;
+  }
+  const wikiCard = e.target.closest("[data-open-wiki]");
+  if (wikiCard) {
+    openLiveWikiArticle(wikiCard.dataset.openWiki);
+  }
+});
 
 renderPhone();
 updateKeyUI();

@@ -15,7 +15,7 @@ docker compose up --build
 - **Fallback (no Docker):** Run `node web/server.js` from repo root and open `http://localhost:3000`.
 
 **Install Android APK on Phone:**
-- **Best (Release APK — shareable / direct or ADB):** [`apk/azaad-release.apk`](apk/azaad-release.apk) → `adb install -r apk/azaad-release.apk` (or open from **Files → Downloads** on phone).
+- **Best (Release APK — shareable / direct or ADB):** [`apk/azaad-release.apk`](apk/azaad-release.apk) → `adb install -r apk/azaad-release.apk` (or open from **Files → Downloads** on phone; when Play Protect prompts, tap **More details → Install anyway** — or temporarily turn **Google Play Store → Profile icon → Play Protect → Settings (gear) → Scan apps with Play Protect** OFF during install, then back ON).
 - **Fallback (Debug APK via ADB):** [`apk/azaad-debug.apk`](apk/azaad-debug.apk) → `adb install -r apk/azaad-debug.apk`.
 
 ---
