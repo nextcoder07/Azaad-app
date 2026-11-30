@@ -156,9 +156,14 @@ class CommandRouter(
         }
 
         // 4b. Pre-command security classification gate: protected screens never reach AI.
-        val activePackage = stateController.state.value.activePackage
+        val serviceLivePkg = com.azaad.app.accessibility.AzaadAccessibilityService.instance?.activePackageName()
+            ?.takeUnless { com.azaad.app.accessibility.ScreenObserver.isTransientOverlayPackage(it) }
+        val snapForRoute = if (snapshotManager != null) snapshotManager.getCurrentOrBuild() else null
+        val snapPkg = snapForRoute?.packageName
+            ?.takeUnless { com.azaad.app.accessibility.ScreenObserver.isTransientOverlayPackage(it) }
+        val activePackage = serviceLivePkg ?: snapPkg ?: stateController.state.value.activePackage
         if (enforceScreenSecurityGate && snapshotManager != null) {
-            val snap = snapshotManager.getCurrentOrBuild()
+            val snap = snapForRoute
             val sec = SecurityClassifier.classifyScreen(snap?.packageName ?: activePackage, snap)
             AzaadLogger.d(
                 AzaadLogger.TAG_SCREEN,
@@ -310,8 +315,9 @@ class CommandRouter(
                 if (segments.size > 1) {
                     val combinedWorkflows = mutableListOf<WorkflowInput>()
                     var allDeterministic = true
+                    var effectivePackage = activePackage
                     for (seg in segments) {
-                        val subParse = commandParser.parse(seg, activePackage)
+                        val subParse = commandParser.parse(seg, effectivePackage)
                         if (subParse is ParseResult.LocalWorkflow) {
                             for (wf in subParse.workflows) {
                                 // Deduplicate redundant OPEN_APP if already present in combined workflow
@@ -321,6 +327,13 @@ class CommandRouter(
                                     continue
                                 }
                                 combinedWorkflows.add(wf)
+                                effectivePackage = when (wf.application) {
+                                    com.azaad.app.ai.TargetApplication.CHROME -> com.azaad.app.adapters.ChromeAdapter.PACKAGE_NAME
+                                    com.azaad.app.ai.TargetApplication.YOUTUBE -> com.azaad.app.adapters.YouTubeAdapter.PACKAGE_NAME
+                                    com.azaad.app.ai.TargetApplication.WHATSAPP -> com.azaad.app.adapters.WhatsAppAdapter.PACKAGE_NAME
+                                    com.azaad.app.ai.TargetApplication.FILES -> com.azaad.app.adapters.FilesAdapter.PACKAGE_NAME
+                                    com.azaad.app.ai.TargetApplication.ANDROID_SETTINGS -> "com.android.settings"
+                                }
                             }
                         } else {
                             allDeterministic = false

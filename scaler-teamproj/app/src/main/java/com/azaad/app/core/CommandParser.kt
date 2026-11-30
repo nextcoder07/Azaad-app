@@ -163,12 +163,29 @@ class CommandParser {
             )
         }
 
-        // 2. Chrome / YouTube Search (MUST match before multi-step check and before generic "open")
+        // 2. Context-aware Search (respects active platform: Chrome, YouTube, or in-app AI search)
         extractSearchQuery(originalTranscript, norm, currentApp, activePackage)?.let { query ->
-            val isYouTubeSearch = currentApp == TargetApplication.YOUTUBE ||
-                norm.contains("youtube") || norm.contains("you tube")
-            val targetApp = if (isYouTubeSearch) TargetApplication.YOUTUBE else TargetApplication.CHROME
-            val targetPkg = if (isYouTubeSearch) com.azaad.app.adapters.YouTubeAdapter.PACKAGE_NAME else ChromeAdapter.PACKAGE_NAME
+            val explicitWebSearch = norm.contains("google") ||
+                norm.contains("chrome") ||
+                norm.contains("the web") ||
+                norm.contains("search bar") ||
+                norm.contains("address bar") ||
+                norm.contains("search box") ||
+                norm.contains("url bar")
+            val explicitYouTubeSearch = norm.contains("youtube") || norm.contains("you tube")
+
+            val targetApp = when {
+                explicitYouTubeSearch -> TargetApplication.YOUTUBE
+                explicitWebSearch -> TargetApplication.CHROME
+                currentApp == TargetApplication.YOUTUBE -> TargetApplication.YOUTUBE
+                !isOtherThirdPartyApp(activePackage) && currentApp == TargetApplication.CHROME -> TargetApplication.CHROME
+                else -> return ParseResult.NeedsInterpretation // In WhatsApp, Files, Settings, Spotify, Instagram, etc., let AI search inside the current app!
+            }
+            val targetPkg = if (targetApp == TargetApplication.YOUTUBE) {
+                com.azaad.app.adapters.YouTubeAdapter.PACKAGE_NAME
+            } else {
+                ChromeAdapter.PACKAGE_NAME
+            }
 
             val workflows = buildList {
                 if (activePackage != targetPkg) {
@@ -182,7 +199,7 @@ class CommandParser {
                     ),
                 )
             }
-            val goalName = if (isYouTubeSearch) "YouTube" else "Chrome"
+            val goalName = if (targetApp == TargetApplication.YOUTUBE) "YouTube" else "Chrome"
             return ParseResult.LocalWorkflow("Search $goalName for $query", workflows)
         }
 
@@ -280,7 +297,7 @@ class CommandParser {
             )
         }
 
-        // 6. Scrolling & Back
+        // 6. Scrolling & Back (handles other third-party apps natively without falling back to Chrome)
         val isScrollDown = norm in setOf("scroll down", "page down", "scroll forward", "scroll", "swipe down") ||
             norm.startsWith("scroll down ") || norm.startsWith("scroll to ") || norm.startsWith("scroll down to ")
         if (isScrollDown) {
@@ -289,6 +306,13 @@ class CommandParser {
                 norm.startsWith("scroll to ") -> originalTranscript.substring("scroll to ".length).trim()
                 norm.startsWith("scroll down ") -> originalTranscript.substring("scroll down ".length).trim()
                 else -> null
+            }
+            if (isOtherThirdPartyApp(activePackage)) {
+                return if (targetName == null) {
+                    ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.SCROLL_STEP, direction = ScrollDirection.DOWN))
+                } else {
+                    ParseResult.NeedsInterpretation
+                }
             }
             return ParseResult.LocalWorkflow(
                 goalEnglish = if (targetName != null) "Scroll to $targetName" else "Scroll down",
@@ -310,6 +334,13 @@ class CommandParser {
                 norm.startsWith("scroll up ") -> originalTranscript.substring("scroll up ".length).trim()
                 else -> null
             }
+            if (isOtherThirdPartyApp(activePackage)) {
+                return if (targetName == null) {
+                    ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.SCROLL_STEP, direction = ScrollDirection.UP))
+                } else {
+                    ParseResult.NeedsInterpretation
+                }
+            }
             return ParseResult.LocalWorkflow(
                 goalEnglish = if (targetName != null) "Scroll up to $targetName" else "Scroll up",
                 workflows = listOf(
@@ -323,6 +354,9 @@ class CommandParser {
             )
         }
         if (norm in setOf("go back", "back", "return to previous page", "previous page")) {
+            if (isOtherThirdPartyApp(activePackage)) {
+                return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.NAVIGATE_BACK))
+            }
             return ParseResult.LocalWorkflow(
                 goalEnglish = "Go back",
                 workflows = listOf(WorkflowInput(WorkflowId.CHROME_BACK, currentApp)),
@@ -425,6 +459,16 @@ class CommandParser {
                     )
                 }
 
+                if (isOtherThirdPartyApp(activePackage) || currentApp == TargetApplication.YOUTUBE) {
+                    return ParseResult.DirectFocusAction(
+                        ProtectedCommand(
+                            type = ProtectedCommandType.CLICK_TARGET,
+                            targetName = target,
+                            ordinal = ordinal,
+                        ),
+                    )
+                }
+
                 val workflow = when (currentApp) {
                     TargetApplication.CHROME -> WorkflowInput(
                         WorkflowId.CHROME_OPEN_LINK,
@@ -451,7 +495,7 @@ class CommandParser {
                         ordinal = ordinal,
                     )
                     TargetApplication.YOUTUBE -> WorkflowInput(
-                        WorkflowId.OPEN_APP,
+                        WorkflowId.CHROME_OPEN_LINK,
                         TargetApplication.YOUTUBE,
                         targetName = target,
                         ordinal = ordinal,
@@ -475,9 +519,22 @@ class CommandParser {
 
     private fun resolveActiveApplication(activePackage: String?): TargetApplication = when {
         activePackage == FilesAdapter.PACKAGE_NAME -> TargetApplication.FILES
-        activePackage == WhatsAppAdapter.PACKAGE_NAME -> TargetApplication.WHATSAPP
+        activePackage == WhatsAppAdapter.PACKAGE_NAME || activePackage == "com.whatsapp.w4b" -> TargetApplication.WHATSAPP
+        activePackage == com.azaad.app.adapters.YouTubeAdapter.PACKAGE_NAME -> TargetApplication.YOUTUBE
         activePackage != null && activePackage.contains("settings", ignoreCase = true) -> TargetApplication.ANDROID_SETTINGS
         else -> TargetApplication.CHROME
+    }
+
+    private fun isOtherThirdPartyApp(activePackage: String?): Boolean {
+        if (activePackage.isNullOrBlank()) return false
+        if (activePackage == "com.azaad.app") return false
+        if (activePackage.contains("launcher", ignoreCase = true)) return false
+        return activePackage != ChromeAdapter.PACKAGE_NAME &&
+            activePackage != FilesAdapter.PACKAGE_NAME &&
+            activePackage != WhatsAppAdapter.PACKAGE_NAME &&
+            activePackage != "com.whatsapp.w4b" &&
+            activePackage != com.azaad.app.adapters.YouTubeAdapter.PACKAGE_NAME &&
+            !activePackage.contains("settings", ignoreCase = true)
     }
 
     private fun isUnsupportedContentRequest(norm: String): Boolean {

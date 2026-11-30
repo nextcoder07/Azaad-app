@@ -30,3 +30,9 @@ captures/
 # OS
 .DS_Store
 Thumbs.db
+
+# Logs
+*.log
+azaad_log.txt
+*.db
+
