@@ -2,21 +2,72 @@
 
 **Azaad** is a native Android accessibility-first, voice-operated assistant (`com.azaad.app`) built with Kotlin, Jetpack Compose, Material 3, Android `AccessibilityService`, continuous on-device Voice Activity Detection (`AudioRecord` + local VAD), and OpenAI (`gpt-transcribe` + `gpt-6.2-sol`).
 
+### Prerequisites
+
+Before running the Web Demo, ensure you have:
+
+- **Docker Desktop** installed and running.
+- **Docker Compose V2** available (included with Docker Desktop).
+- **Git** installed.
+
+**Install Docker:**
+- Windows / macOS: https://www.docker.com/products/docker-desktop/
+- Linux: https://docs.docker.com/engine/install/
+
+Verify your installation:
+
+```bash
+docker --version
+docker compose version
+```
+
+Once both commands return version information, proceed with the Quick Start instructions.
+
 ### Quick Start (Web Demo & Android APKs)
 
-**Best — Run Web Demo in One Command via Docker (from repo root):**
-```bash
-git clone https://github.com/nextcoder07/Azaad-app.git
-cd Azaad-app
-docker compose up --build
+**Option 1 — Install Docker & all dependencies, then run Web Demo:**
+- **Windows (PowerShell):**
+```powershell
+winget install --id Git.Git -e; winget install --id Docker.DockerDesktop -e; git clone https://github.com/nextcoder07/Azaad-app.git; cd Azaad-app; docker compose up --build
 ```
+- **macOS:**
+```bash
+brew install git && brew install --cask docker && open -a Docker && git clone https://github.com/nextcoder07/Azaad-app.git && cd Azaad-app && docker compose up --build
+```
+- **Linux (Debian/Ubuntu):**
+```bash
+sudo apt-get update && sudo apt-get install -y git curl && curl -fsSL https://get.docker.com | sh && git clone https://github.com/nextcoder07/Azaad-app.git && cd Azaad-app && sudo docker compose up --build
+```
+*(Note: On Windows/macOS, ensure Docker Desktop finishes starting up before `docker compose up --build` runs.)*
+
+**Option 2 — If Docker is already installed (one command):**
+```bash
+git clone https://github.com/nextcoder07/Azaad-app.git && cd Azaad-app && docker compose up --build
+```
+- If you already cloned the repository, just run `docker compose up --build` from the repo root.
 - `docker compose up --build` (or `docker-compose up --build` for legacy v1) builds the `node:20-alpine` container, starts `node web/server.js` on port `3000`, and needs **no `.env` file or secret keys**.
 - Open **`http://localhost:3000`** to use the interactive web demo (type/speak commands or click sample chips to see `FAST_LOCAL` routing, step checklists, and the simulated Android screen; AI fallback shows `"OpenAI API key not set"` unless a key is optionally added in Settings). Stop with `docker compose down`.
 - **Fallback (no Docker):** Run `node web/server.js` from repo root and open `http://localhost:3000`.
 
 **Install Android APK on Phone:**
-- **Best (Release APK — shareable / direct or ADB):** [`apk/azaad-release.apk`](apk/azaad-release.apk) → `adb install -r apk/azaad-release.apk` (or open from **Files → Downloads** on phone; when Play Protect prompts, tap **More details → Install anyway** — or temporarily turn **Google Play Store → Profile icon → Play Protect → Settings (gear) → Scan apps with Play Protect** OFF during install, then back ON).
+- **Best (Release APK — shareable / direct or ADB):** [`apk/azaad-release.apk`](apk/azaad-release.apk) → `adb install -r apk/azaad-release.apk` (or open from **Files → Downloads** on phone).
 - **Fallback (Debug APK via ADB):** [`apk/azaad-debug.apk`](apk/azaad-debug.apk) → `adb install -r apk/azaad-debug.apk`.
+
+#### Phone Settings Required for Installation & First-Time Setup:
+
+1. **Before Installing (Avoid "App not installed" errors):**
+   - **Uninstall any previous version:** If you previously had `azaad-debug.apk` or any older version installed, uninstall it first. Android will reject the install if signatures differ between debug and release keys.
+   - **Allow Unknown Apps:** Go to **Phone Settings → Apps → Special app access → Install unknown apps**, select **Chrome** or **Files**, and toggle **Allow from this source** to **ON**.
+   - **Play Protect Bypass (if blocked):** Open **Google Play Store → Profile icon → Play Protect → Settings (gear icon)** and temporarily switch **Scan apps with Play Protect** to **OFF** (or tap **More details → Install anyway** on the popup).
+
+2. **During Install:**
+   - Tap `azaad-release.apk` in your phone's **Downloads** folder → tap **Install** → tap **More details → Install anyway**.
+
+3. **After Installing (Crucial for Android 13 / 14 / 15):**
+   - **Allow Restricted Settings:** Go to **Phone Settings → Apps → Azaad**, tap the **⋮ (three dots)** menu in the top-right corner, and tap **Allow restricted settings** (confirm with your fingerprint or PIN).
+   - **Enable Accessibility:** Go to **Phone Settings → Accessibility → Installed Apps** (or *Downloaded Apps*) **→ Azaad Accessibility Control** and toggle it **ON**.
+   - **Grant App Permissions:** Open the Azaad app and allow **Microphone** (`RECORD_AUDIO`) and **Notifications**.
+   - *(Optional: Turn Play Protect back ON in the Play Store).*
 
 ---
 
