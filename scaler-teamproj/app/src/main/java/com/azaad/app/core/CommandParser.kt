@@ -337,7 +337,15 @@ class CommandParser {
             }
         }
 
-        // 3. Chrome URL navigation
+        // 3. Open Supported Apps (matched before URL & tab/link rules so "go to Chrome" or "switch to Chrome" never becomes a URL or tab click)
+        extractOpenApp(norm)?.let { targetApp ->
+            return ParseResult.LocalWorkflow(
+                goalEnglish = "Open ${targetApp.name.lowercase().replace('_', ' ')}",
+                workflows = listOf(WorkflowInput(WorkflowId.OPEN_APP, targetApp)),
+            )
+        }
+
+        // 3b. Chrome URL navigation
         extractUrlCommand(originalTranscript, norm)?.let { rawTarget ->
             val lower = rawTarget.lowercase()
             if (lower.startsWith("javascript:") || lower.startsWith("file:") || lower.startsWith("content:")) {
@@ -356,14 +364,6 @@ class CommandParser {
                 )
             }
             return ParseResult.LocalWorkflow("Open $rawTarget in Chrome", workflows)
-        }
-
-        // 3b. Open Supported Apps (matched before tab/link rules so "open Chrome app" or "switch to Chrome" never becomes a tab/link click)
-        extractOpenApp(norm)?.let { targetApp ->
-            return ParseResult.LocalWorkflow(
-                goalEnglish = "Open ${targetApp.name.lowercase().replace('_', ' ')}",
-                workflows = listOf(WorkflowInput(WorkflowId.OPEN_APP, targetApp)),
-            )
         }
 
         // 4. Chrome Tabs
@@ -745,7 +745,7 @@ class CommandParser {
             }
         }
 
-        val compoundSearchMatch = Regex("""^(?:open|launch) (?:youtube|you tube|chrome|google) (?:and|then) search (?:for )?(.+)$""").find(norm)
+        val compoundSearchMatch = Regex("""^(?:open|launch|go to|switch to) (?:youtube|you tube|chrome|google) (?:and|then) search (?:for )?(.+)$""").find(norm)
         if (compoundSearchMatch != null) {
             return restoreCaseFromOriginal(original, compoundSearchMatch.groupValues[1].trim()).takeIf { it.isNotEmpty() }
         }
@@ -805,9 +805,12 @@ class CommandParser {
         }
 
         val prefixScope = when {
-            norm.startsWith("open youtube and search") || norm.startsWith("search on youtube") || norm.startsWith("search in youtube") || norm.startsWith("search youtube") -> "youtube"
-            norm.startsWith("open chrome and search") || norm.startsWith("search on chrome") || norm.startsWith("search in chrome") || norm.startsWith("search chrome") -> "chrome"
-            norm.startsWith("open google and search") || norm.startsWith("search on google") || norm.startsWith("search in google") || norm.startsWith("search google") -> "google"
+            Regex("""^(?:open|launch|go to|switch to) you\s?tube (?:and|then) search\b""").containsMatchIn(norm) ||
+                norm.startsWith("search on youtube") || norm.startsWith("search in youtube") || norm.startsWith("search youtube") -> "youtube"
+            Regex("""^(?:open|launch|go to|switch to) chrome (?:and|then) search\b""").containsMatchIn(norm) ||
+                norm.startsWith("search on chrome") || norm.startsWith("search in chrome") || norm.startsWith("search chrome") -> "chrome"
+            Regex("""^(?:open|launch|go to|switch to) google (?:and|then) search\b""").containsMatchIn(norm) ||
+                norm.startsWith("search on google") || norm.startsWith("search in google") || norm.startsWith("search google") -> "google"
             else -> null
         }
 
