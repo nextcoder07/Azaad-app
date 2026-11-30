@@ -185,7 +185,7 @@ class NodeExtractor {
     }
 
     private fun collectDirectControlLabel(node: AccessibilityNodeInfo, depth: Int): String? {
-        if (depth >= 2) return null
+        if (depth >= 4) return null
         val parts = mutableListOf<String>()
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue

@@ -174,25 +174,48 @@ class FocusAndScrollController(
     fun scrollSingleStep(direction: ScrollDirection): FocusActionOutcome {
         val snapshot = snapshotManager.refreshSnapshot()
             ?: return FocusActionOutcome.Failure(screenUnavailableFailure())
-        val container = findScrollableContainer(snapshot)
-            ?: return FocusActionOutcome.Failure(
-                AzaadFailure(
-                    code = AzaadErrorCode.UNSUPPORTED_ACTION,
-                    message = "No scrollable region found.",
-                    retryAllowed = false,
-                    stopTask = true,
-                    canResumePendingTask = false,
-                ),
-            )
         val forward = direction == ScrollDirection.DOWN || direction == ScrollDirection.RIGHT
-        return when (val outcome = actionExecutor.performScroll(snapshot.snapshotId, container.candidateId, forward)) {
-            is ExecutionOutcome.ActionAccepted -> FocusActionOutcome.Success(
-                "Scrolled ${direction.name.lowercase()}.",
-                snapshot.snapshotId,
-                snapshot.screenGeneration,
-            )
-            is ExecutionOutcome.Rejected -> FocusActionOutcome.Failure(outcome.failure)
+        val container = findScrollableContainer(snapshot, forward = forward)
+        if (container != null) {
+            val outcome = actionExecutor.performScroll(snapshot.snapshotId, container.candidateId, forward)
+            if (outcome is ExecutionOutcome.ActionAccepted) {
+                return FocusActionOutcome.Success(
+                    "Scrolled ${direction.name.lowercase()}.",
+                    snapshot.snapshotId,
+                    snapshot.screenGeneration,
+                )
+            }
         }
+
+        // Native gesture swipe fallback: in Chrome WebViews, games, video players, or custom surfaces
+        // where accessibility nodes do not expose scroll actions, dispatch a smooth touch gesture.
+        val service = AzaadAccessibilityService.instance
+        if (service != null) {
+            val metrics = service.resources.displayMetrics
+            val width = metrics.widthPixels.toFloat()
+            val height = metrics.heightPixels.toFloat()
+            val centerX = width / 2f
+            val startY = if (forward) height * 0.72f else height * 0.28f
+            val endY = if (forward) height * 0.28f else height * 0.72f
+            val ok = service.performSwipeGesture(centerX, startY, centerX, endY, durationMs = 280L)
+            if (ok) {
+                return FocusActionOutcome.Success(
+                    "Scrolled ${direction.name.lowercase()} via gesture.",
+                    snapshot.snapshotId,
+                    snapshot.screenGeneration,
+                )
+            }
+        }
+
+        return FocusActionOutcome.Failure(
+            AzaadFailure(
+                code = AzaadErrorCode.UNSUPPORTED_ACTION,
+                message = "No scrollable region found.",
+                retryAllowed = false,
+                stopTask = true,
+                canResumePendingTask = false,
+            ),
+        )
     }
 
     fun typeIntoFocusedField(exactText: String): FocusActionOutcome {
@@ -447,6 +470,9 @@ class FocusAndScrollController(
         val clickables = visible.filter { it.isClickable || NodeExtractor.ACTION_CLICK in it.supportedActions }
 
         val normTarget = targetName.lowercase().trim()
+        if (snapshot.packageName == "com.android.chrome" && normTarget == "new tab") {
+            openNewChromeTab(snapshot)?.let { return it }
+        }
         val match = if (ordinal != null && ordinal >= 1 && normTarget in GENERIC_LIST_TARGETS) {
             val listItems = clickables.filter { el ->
                 !el.isEditable && !el.isUnlabelled &&
@@ -514,6 +540,7 @@ class FocusAndScrollController(
             val isHorizontalStrip = b != null && b.height < 300 && b.width > b.height * 2
             val resId = el.viewIdResourceName?.lowercase().orEmpty()
             val roleLower = el.role.lowercase()
+            val clsLower = el.locator.fingerprint.className?.lowercase().orEmpty()
             val isHorizontalContainer =
                 resId.contains("chip") ||
                     resId.contains("tab") ||
@@ -521,11 +548,75 @@ class FocusAndScrollController(
                     resId.contains("carousel") ||
                     resId.contains("horizontal") ||
                     roleLower.contains("viewpager") ||
-                    roleLower.contains("horizontalscrollview")
+                    roleLower.contains("horizontalscrollview") ||
+                    clsLower.contains("viewpager") ||
+                    clsLower.contains("horizontalscrollview")
             !isHorizontalStrip && !isHorizontalContainer
         }
+
+        // In Chrome, prefer the webpage WebView container (avoid CoordinatorLayout/toolbar swallowing scrolls).
+        // If no WebView scrollable is exposed, return null so scrollSingleStep uses swipe gesture fallback.
+        if (snapshot.packageName == "com.android.chrome") {
+            val webViews = vertical.filter { el ->
+                val cls = el.locator.fingerprint.className?.lowercase().orEmpty()
+                val role = el.role.lowercase()
+                "webview" in cls || "webview" in role
+            }
+            return webViews.maxByOrNull { el ->
+                (el.bounds?.width ?: 0) * (el.bounds?.height ?: 0)
+            }
+        }
+
         return (vertical.ifEmpty { scrollables }).maxByOrNull { el ->
             (el.bounds?.width ?: 0) * (el.bounds?.height ?: 0)
+        }
+    }
+
+    private fun openNewChromeTab(initialSnap: ActionableSnapshot): FocusActionOutcome? {
+        fun findNewTabBtn(snap: ActionableSnapshot): ActionableElement? {
+            return snap.elements.firstOrNull { el ->
+                el.isVisible && el.isEnabled && (el.isClickable || NodeExtractor.ACTION_CLICK in el.supportedActions) &&
+                    (el.viewIdResourceName?.lowercase()?.endsWith("new_tab_button") == true ||
+                        el.accessibleName?.lowercase()?.trim() in setOf("new tab", "create new tab"))
+            }
+        }
+
+        findNewTabBtn(initialSnap)?.let { btn ->
+            return when (val outcome = actionExecutor.performClick(initialSnap.snapshotId, btn.candidateId)) {
+                is ExecutionOutcome.ActionAccepted -> FocusActionOutcome.Success(
+                    "Opened new tab.",
+                    initialSnap.snapshotId,
+                    initialSnap.screenGeneration,
+                )
+                is ExecutionOutcome.Rejected -> FocusActionOutcome.Failure(outcome.failure)
+            }
+        }
+
+        // On a Chrome webpage, open the tab switcher first, then tap "New tab"
+        val tabSwitcher = initialSnap.elements.firstOrNull { el ->
+            el.isVisible && el.isEnabled && (el.isClickable || NodeExtractor.ACTION_CLICK in el.supportedActions) && run {
+                val resId = el.viewIdResourceName?.lowercase().orEmpty()
+                val label = el.accessibleName?.lowercase().orEmpty()
+                resId.endsWith("tab_switcher_button") ||
+                    label.contains("switch or close tabs") ||
+                    label.contains("tab switcher") ||
+                    label == "tabs"
+            }
+        } ?: return null
+
+        val openSwitcher = actionExecutor.performClick(initialSnap.snapshotId, tabSwitcher.candidateId)
+        if (openSwitcher !is ExecutionOutcome.ActionAccepted) return null
+
+        Thread.sleep(450L)
+        val switcherSnap = snapshotManager.refreshSnapshot() ?: return null
+        val newTabBtn = findNewTabBtn(switcherSnap) ?: return null
+        return when (val outcome = actionExecutor.performClick(switcherSnap.snapshotId, newTabBtn.candidateId)) {
+            is ExecutionOutcome.ActionAccepted -> FocusActionOutcome.Success(
+                "Opened new tab.",
+                switcherSnap.snapshotId,
+                switcherSnap.screenGeneration,
+            )
+            is ExecutionOutcome.Rejected -> FocusActionOutcome.Failure(outcome.failure)
         }
     }
 

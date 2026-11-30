@@ -149,6 +149,16 @@ class CommandParser {
                 return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_LOGICAL_TARGET))
             "click", "tap" ->
                 return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_FOCUSED))
+            "skip", "skip ad", "skip the ad", "skip this", "skip this ad" ->
+                return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_TARGET, targetName = "Skip ad"))
+            "pause video", "pause the video", "pause this video", "pause playback" ->
+                return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_TARGET, targetName = "Pause video"))
+            "play video", "play the video", "play this video", "resume video", "resume playback" ->
+                return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_TARGET, targetName = "Play video"))
+            "maximize video", "maximize the video", "maximize this video", "full screen", "fullscreen", "make it full screen", "go full screen", "enter full screen" ->
+                return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_TARGET, targetName = "Full screen"))
+            "minimize video", "minimize the video", "minimize this video", "minimise video", "minimise the video", "exit full screen" ->
+                return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_TARGET, targetName = "Minimise"))
             "go home", "show home", "show home screen", "home screen", "go to home screen",
             "go to the home screen", "go to home page of phone", "home page of phone",
             "phone home screen", "go to phone home screen", "take me home", "take me to home screen",
@@ -373,6 +383,18 @@ class CommandParser {
                 workflows = listOf(WorkflowInput(WorkflowId.CHROME_SHOW_TABS, TargetApplication.CHROME)),
             )
         }
+        if (activePackage == ChromeAdapter.PACKAGE_NAME || currentApp == TargetApplication.CHROME) {
+            when (norm) {
+                "new tab", "create tab", "create a tab", "open tab", "open a tab",
+                "create new tab", "open new tab", "open a new tab", "create a new tab", "make a new tab" ->
+                    return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_TARGET, targetName = "New tab"))
+                "new incognito tab", "create incognito tab", "create a incognito tab", "create an incognito tab",
+                "open incognito tab", "open a incognito tab", "open an incognito tab", "incognito tab" ->
+                    return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_TARGET, targetName = "New Incognito tab"))
+                "close tab", "close this tab", "close current tab" ->
+                    return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_TARGET, targetName = "Close tab"))
+            }
+        }
         extractTabSelection(originalTranscript, norm)?.let { (tabName, ordinal) ->
             return ParseResult.LocalWorkflow(
                 goalEnglish = "Switch Chrome tab",
@@ -408,25 +430,25 @@ class CommandParser {
             )
         }
 
-        // 6. Scrolling & Back (handles other third-party apps natively without falling back to Chrome)
+        // 6. Scrolling & Back (handles all apps including Chrome with fast direct actions and gesture fallback)
         val isScrollDown = norm in setOf("scroll down", "page down", "scroll forward", "scroll", "swipe down") ||
             norm.startsWith("scroll down ") || norm.startsWith("scroll to ") || norm.startsWith("scroll down to ")
         if (isScrollDown) {
-            val targetName = when {
+            val rawTarget = when {
                 norm.startsWith("scroll down to ") -> originalTranscript.substring("scroll down to ".length).trim()
                 norm.startsWith("scroll to ") -> originalTranscript.substring("scroll to ".length).trim()
                 norm.startsWith("scroll down ") -> originalTranscript.substring("scroll down ".length).trim()
                 else -> null
             }
+            val targetName = rawTarget?.let { cleanScrollTarget(it) }
             if (isOtherThirdPartyApp(activePackage)) {
-                return if (targetName == null) {
-                    ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.SCROLL_STEP, direction = ScrollDirection.DOWN))
-                } else {
-                    ParseResult.NeedsInterpretation
+                if (targetName == null) {
+                    return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.SCROLL_STEP, direction = ScrollDirection.DOWN))
                 }
+                return ParseResult.NeedsInterpretation
             }
             return ParseResult.LocalWorkflow(
-                goalEnglish = if (targetName != null) "Scroll to $targetName" else "Scroll down",
+                goalEnglish = targetName?.let { "Scroll to $it" } ?: "Scroll down",
                 workflows = listOf(
                     WorkflowInput(
                         workflowId = WorkflowId.CHROME_SCROLL,
@@ -440,20 +462,20 @@ class CommandParser {
         val isScrollUp = norm in setOf("scroll up", "page up", "scroll backward") ||
             norm.startsWith("scroll up to ") || norm.startsWith("scroll up ")
         if (isScrollUp) {
-            val targetName = when {
+            val rawTarget = when {
                 norm.startsWith("scroll up to ") -> originalTranscript.substring("scroll up to ".length).trim()
                 norm.startsWith("scroll up ") -> originalTranscript.substring("scroll up ".length).trim()
                 else -> null
             }
+            val targetName = rawTarget?.let { cleanScrollTarget(it) }
             if (isOtherThirdPartyApp(activePackage)) {
-                return if (targetName == null) {
-                    ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.SCROLL_STEP, direction = ScrollDirection.UP))
-                } else {
-                    ParseResult.NeedsInterpretation
+                if (targetName == null) {
+                    return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.SCROLL_STEP, direction = ScrollDirection.UP))
                 }
+                return ParseResult.NeedsInterpretation
             }
             return ParseResult.LocalWorkflow(
-                goalEnglish = if (targetName != null) "Scroll up to $targetName" else "Scroll up",
+                goalEnglish = targetName?.let { "Scroll up to $it" } ?: "Scroll up",
                 workflows = listOf(
                     WorkflowInput(
                         workflowId = WorkflowId.CHROME_SCROLL,
@@ -539,13 +561,14 @@ class CommandParser {
             )
         }
 
-        // 11. Generic "click / tap / select <target>" -> DirectFocusAction, and "open <target>" -> app workflow
+        // 11. Generic "click / tap / select / press / create <target>" -> DirectFocusAction, and "open <target>" -> app workflow
         if (norm.startsWith("launch ") || norm.endsWith(" app") || norm.endsWith(" application")) {
             return ParseResult.NeedsInterpretation
         }
         if (activePackage != null && activePackage != "com.azaad.app") {
             extractOpenTarget(originalTranscript, norm)?.let { (target, ordinal) ->
-                if (norm.startsWith("click ") || norm.startsWith("tap ") || norm.startsWith("select ")) {
+                if (norm.startsWith("click ") || norm.startsWith("tap ") || norm.startsWith("select ") ||
+                    norm.startsWith("press ") || norm.startsWith("create ")) {
                     return ParseResult.DirectFocusAction(
                         ProtectedCommand(
                             type = ProtectedCommandType.CLICK_TARGET,
@@ -620,12 +643,24 @@ class CommandParser {
     }
 
     fun normalizeForMatching(text: String): String {
-        return text
+        var cleaned = text
             .lowercase()
             .trim()
             .replace(Regex("[.?!,;:]+$"), "")
             .replace(Regex("\\s+"), " ")
             .trim()
+
+        val leadIns = listOf(
+            "okay now ", "ok now ", "okay ", "ok ", "alright now ", "alright ",
+            "please ", "can you ", "could you ", "now ",
+        )
+        for (lead in leadIns) {
+            if (cleaned.startsWith(lead) && cleaned.length > lead.length + 2) {
+                cleaned = cleaned.substring(lead.length).trim()
+                break
+            }
+        }
+        return cleaned
     }
 
     private fun resolveActiveApplication(activePackage: String?): TargetApplication = when {
@@ -930,15 +965,15 @@ class CommandParser {
 
     private fun extractOpenTarget(original: String, norm: String): Pair<String, Int?>? {
         // e.g. "open chat with Rahul", "open conversation with Mom", "click on chat with John"
-        val chatWith = Regex("""^(?:open|click|tap|select) (?:on |at )?(?:a |the )?(?:chat|conversation|message) (?:with|to|from) (.+)$""").find(norm)
+        val chatWith = Regex("""^(?:open|click|tap|select|press|create) (?:on |at )?(?:a |the )?(?:chat|conversation|message) (?:with|to|from) (.+)$""").find(norm)
         if (chatWith != null) {
             val target = restoreCaseFromOriginal(original, chatWith.groupValues[1].trim())
             return target to null
         }
 
         val patterns = listOf(
-            Regex("""^(?:open|click|tap|select) (?:on |at )?(?:the )?(first|second|third|fourth|fifth) (.+?)(?: link| button| option)?$"""),
-            Regex("""^(?:open|click|tap|select) (?:on |at )?(?:the )?(.+?)(?:'s)?(?: link| button| option| chat| conversation)?$"""),
+            Regex("""^(?:open|click|tap|select|press|create) (?:on |at )?(?:the )?(first|second|third|fourth|fifth) (.+?)(?: link| button| option)?(?:\s+again)?$"""),
+            Regex("""^(?:open|click|tap|select|press|create) (?:on |at )?(?:the )?(.+?)(?:'s)?(?: link| button| option| chat| conversation)?(?:\s+again)?$"""),
         )
         patterns[0].find(norm)?.let { m ->
             val ord = parseOrdinalWord(m.groupValues[1])
@@ -980,5 +1015,16 @@ class CommandParser {
         } else {
             cleanFragment
         }
+    }
+
+    private fun cleanScrollTarget(raw: String): String? {
+        val trimmed = raw.trim().replace(Regex("[.?!,;:]+$"), "").trim()
+        val lower = trimmed.lowercase()
+        val filler = setOf(
+            "in this", "on this", "here", "this", "page", "screen", "a bit", "a little",
+            "more", "please", "little", "down", "up", "it",
+        )
+        if (lower in filler || lower.isEmpty()) return null
+        return trimmed
     }
 }
