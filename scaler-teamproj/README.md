@@ -1,99 +1,133 @@
 # Azaad (MVP 1.0)
 
-**Azaad** is a native Android accessibility-first, voice-operated assistant (`com.azaad.app`) built with Kotlin, Jetpack Compose, Material 3, Android `AccessibilityService`, continuous `AudioRecord` + local VAD, Supabase (Auth, PostgreSQL with RLS, Edge Functions), and OpenAI (`gpt-transcribe` + `gpt-6.2-sol`).
+**Azaad** is a native Android accessibility-first, voice-operated assistant (`com.azaad.app`) built with Kotlin, Jetpack Compose, Material 3, Android `AccessibilityService`, continuous on-device Voice Activity Detection (`AudioRecord` + local VAD), and OpenAI (`gpt-transcribe` + `gpt-6.2-sol`).
+
+A precompiled, ready-to-install debug APK is included directly in this repository:
+👉 **[`apk/azaad-debug.apk`](apk/azaad-debug.apk)**
+
+---
+
+## Key Features & Highlights
+
+- **Ready Out of the Box:** The APK comes preconfigured with an embedded fallback OpenAI API key, allowing immediate testing without requiring manual key entry.
+- **Privacy & Security:** The API key is masked (`••••••••`) across all screens (Settings, Setup, Sign-In) and is never displayed in plain text.
+- **User Customizable:** You can override the preset key at any time by entering your own OpenAI API key in **Settings → AI and connectivity** or **Setup**; your custom key is encrypted on-device using **Android Keystore (AES-256-GCM)**.
+- **Zero API Quota During Silence:** Continuous voice listening is processed **100% on-device** using local energy-based Voice Activity Detection (`VoiceActivityDetector`). As long as no speech is detected, **zero audio is sent over the network and zero STT tokens are consumed**.
+- **Universal App Discovery:** Can discover and launch any installed launcher application on your device by name (`PackageManager.queryIntentActivities`), not just hardcoded presets.
+
+---
 
 ## Core Architecture & Guardrails
 
-- **Deterministic Kotlin Control**: Kotlin owns microphone state, speech lifecycle, command routing, workflow planning, accessibility inspection, target matching, validation, confirmation rules, and postcondition verification.
-- **No Visual Reading**: Never uses screenshots, OCR, image recognition, or coordinate-based taps/swipes. Operates strictly on system-exposed interactive accessibility controls.
-- **English-Only MVP**: Audio segments are transcribed with `gpt-transcribe` (`language=en`, no auto language detection/translation). Spoken feedback uses native Android `TextToSpeech`.
-- **AI Fallback Only**: Unfamiliar or multi-step instructions that the local `CommandParser` cannot match deterministically are sent to `interpret-command` (`gpt-6.2-sol`, structured JSON output, max 5 workflows, no accessibility snapshots sent to AI).
-- **Privacy by Design**: Audio, transcripts, dictated form values, and accessibility snapshots remain strictly in memory during an active session and are cleared on End Session. Only minimal operational metadata is stored in Supabase (`task_sessions`, `task_events`).
+- **Deterministic Kotlin Control:** Kotlin owns microphone state, speech segmentation, command routing, workflow planning, accessibility inspection, target matching, and verification.
+- **No Visual Guessing / Scraping:** Operates strictly through Android `AccessibilityService` semantic nodes. Never relies on blind coordinates, screenshots, or OCR.
+- **Local-First Fast Path:** Recognized spoken patterns (e.g. `"Open YouTube and search MrBeast"`, `"Scroll down"`, `"Go back"`, `"Open WhatsApp"`) execute instantly through deterministic Kotlin workflows in milliseconds without any cloud AI roundtrip.
+- **AI Fallback for Complex Instructions:** Unfamiliar phrasing or multi-step compound commands that cannot be resolved deterministically fall back to `gpt-6.2-sol` using strict JSON schema output (max 5 atomic workflows). **Zero accessibility snapshots or personal screen contents are ever sent to the AI.**
+- **Privacy by Design:** Audio buffers, transcripts, and accessibility snapshots exist only in memory during an active session and are wiped immediately upon ending the session.
 
-## Supported Integrations
+---
 
-1. **Google Chrome** (`com.android.chrome`, Primary): Open Chrome, address-bar search, URL navigation (with dangerous-scheme rejection), tab switcher & tab selection, accessible link discovery/activation, vertical accessibility scroll, back navigation, and sequential one-by-one empty form-field entry (skipping passwords, OTPs, PINs, captchas, and payment fields).
-2. **Android Settings**: Open Settings, navigate accessible rows, inspect & toggle switches after confirmation.
-3. **Files by Google** (`com.google.android.apps.nbu.files`): Open Files, navigate accessible folders, open accessible files without reading contents.
-4. **WhatsApp** (`com.whatsapp`, Limited): Contact search, open unique contact, dictate into an empty composer (never reads conversation history or overwrites drafts), and send only after explicit confirmation.
+## Supported Applications & Workflows
 
-## Project Structure
+1. **YouTube** (`com.google.android.youtube`):
+   - Native search via Android intents and compound speech: `"Open YouTube and search MrBeast"`, `"Search YouTube for space documentaries"`.
+   - Intelligent vertical feed scrolling (automatically prioritizes primary video feeds over horizontal topic chip bars).
+   - Direct web fallback (`https://m.youtube.com`) if the native app is not installed.
 
-- `app/` — Native Android application (`minSdk = 26`, `compileSdk = 36`, `targetSdk = 36`)
-- `supabase/migrations/001_initial_schema.sql` — PostgreSQL schema (`user_preferences`, `task_sessions`, `task_events`), explicit `REVOKE`/`GRANT`, and RLS policies
-- `supabase/tests/database_rls_test.sql` — Transaction-wrapped RLS & permission test script
-- `supabase/functions/` — Deno Edge Functions (`transcribe-audio`, `interpret-command`, `health-check`)
+2. **Google Chrome** (`com.android.chrome`):
+   - Omnibox search with a 5-tier robust submit pipeline (IME enter action, suggestion list tapping, UI search button, soft keyboard submit, and direct search navigation fallback).
+   - URL navigation with dangerous scheme rejection (`javascript:`, `file:`, etc.).
+   - Tab switcher inspection and switching to specific open tabs.
+   - Accessible link discovery, scrolling, and navigation.
+   - Sequential empty form field dictation (automatically skips passwords, OTPs, PINs, and payment fields).
 
-## Setup Instructions
+3. **WhatsApp** (`com.whatsapp`):
+   - Contact search and opening conversation threads.
+   - Message dictation into empty message fields without overwriting existing drafts.
+   - Explicit voice confirmation required before sending any message (`"Send message"`, `"Send it"`).
 
-### Local-Only Mode (Default Active Build)
-Azaad currently runs in **100% local-only mode** with **no Supabase project or hosted credentials required**:
-- All preferences and minimal operational activity history are stored locally on-device in Android `DataStore`.
-- On first use, open **Setup** (or **Settings → AI and connectivity**) and enter your **OpenAI API key (`sk-...`)**.
-- The key is encrypted using **Android Keystore (`AES-256-GCM`)** on your device and never compiled into the APK.
-- Speech-to-text (`gpt-transcribe`, `language=en`) and fallback command interpretation (`gpt-6.2-sol`) call OpenAI directly from the device during active voice sessions.
+4. **Android Settings**:
+   - Navigation to specific settings sections.
+   - Inspecting and toggling accessibility-exposed setting switches (with voice confirmation).
 
-*(The Supabase SQL migration, RLS test suite, and Edge Functions remain in `supabase/` if you decide to switch to hosted backend mode later.)*
+5. **Files by Google** (`com.google.android.apps.nbu.files`):
+   - Navigation through file categories and folders (Downloads, Documents, Images, etc.).
+   - Opening accessible files without reading contents.
 
-### 1. Android Studio & SDK Requirements
+6. **Universal Apps**:
+   - Launching any installed app on Android 11+ via launcher intent queries (`"Open Calculator"`, `"Launch Spotify"`).
+
+---
+
+## Quick Installation & Sideloading
+
+You can install the prebuilt APK directly to your phone via USB debugging:
+
+```bash
+adb install -r apk/azaad-debug.apk
+```
+
+### First-Time Android Setup
+1. **Allow Restricted Settings (Android 13+):**
+   - Go to **Phone Settings → Apps → Azaad**.
+   - Tap the **⋮ (three dots)** menu in the top-right corner and select **Allow restricted settings**.
+2. **Enable Accessibility:**
+   - Go to **Phone Settings → Accessibility → Installed Apps → Azaad Accessibility Control** and turn it **ON**.
+3. **Grant Permissions:**
+   - Open Azaad and grant **Microphone** (`RECORD_AUDIO`) and **Notifications** (`POST_NOTIFICATIONS`).
+4. **Start Speaking:**
+   - Tap **START VOICE SESSION**. You will see the persistent recording notification.
+   - Try speaking: `"Open YouTube and search MrBeast"`, `"Open Chrome and search Mars rover"`, or `"Open Settings"`.
+
+---
+
+## Building from Source
+
+### Requirements
 - JDK 17
 - Android SDK Platform 36 (`compileSdk = 36`, `targetSdk = 36`) and Build-Tools 36.0.0
 
-### 2. Supabase Project & Database Setup
-1. Create a new Supabase project and note your **Project URL** and **Publishable (anon) Key**.
-2. Apply the database migration:
-   ```bash
-   supabase db push
-   # Or run supabase/migrations/001_initial_schema.sql in the Supabase SQL Editor
-   ```
-3. Verify RLS and grants by running `supabase/tests/database_rls_test.sql` against your database.
-4. In **Supabase Dashboard → Authentication → Users**, manually create the single private owner account (email + password). Public sign-up is disabled.
+### Local Configuration (Optional)
+To provide your own default credentials at compile time, add them to `local.properties` (which is gitignored):
 
-### 3. Edge Function Secrets & Deployment
-Set the OpenAI secrets on Supabase (never place `OPENAI_API_KEY` in Android):
-```bash
-supabase secrets set \
-  OPENAI_API_KEY=sk-... \
-  OPENAI_STT_MODEL=gpt-transcribe \
-  OPENAI_TASK_MODEL=gpt-6.2-sol \
-  OPENAI_REASONING_EFFORT=low
-```
-Deploy the three Edge Functions:
-```bash
-supabase functions deploy transcribe-audio
-supabase functions deploy interpret-command
-supabase functions deploy health-check
-```
-
-### 4. Android Client Configuration
-Add your Supabase URL and Publishable Key to `local.properties` in the project root (gitignored):
 ```properties
 sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
-SUPABASE_URL=https://your-project-ref.supabase.co
-SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
+OPENAI_API_KEY=sk-...
 ```
-If credentials are omitted, Azaad still compiles and launches, showing an actionable setup notice on the Sign-In screen.
 
-### 5. Build, Unit Test, and Install APK
+### Build Commands
 ```bash
+# Run all unit tests
 ./gradlew testDebugUnitTest
+
+# Assemble the debug APK
 ./gradlew assembleDebug
+
+# Install on connected device
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
-The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
-## First-Use & Device Testing Checklist
+---
 
-1. **Sign In**: Launch Azaad and sign in with your private owner account.
-2. **Permissions & Accessibility**:
-   - Grant **Microphone** (`RECORD_AUDIO`) and **Notifications** (`POST_NOTIFICATIONS`).
-   - Enable **Azaad Accessibility Control** in Android Accessibility Settings (for sideloaded builds on Android 13+, open **App Info → ⋮ → Allow restricted settings** first).
-   - Run the **Check**, **Test STT**, **Test AI**, and **Test Voice** checks on the Setup screen.
-3. **Lifecycle Verification**:
-   - Verify microphone is OFF on Home, Applications, Activity, and Settings.
-   - Tap **START VOICE SESSION** and confirm the persistent notification appears.
-   - Switch to Chrome; say `"Search for React documentation"`, `"Show tabs"`, `"Scroll down"`, `"Go back"`.
-   - Test **Pause**, **Resume**, **Cancel task**, and **End Session** from both the active screen and notification.
-4. **Known Third-Party Limitations**:
-   - Websites using custom non-accessible canvas/JS widgets or Chrome builds that omit tab titles from accessibility cannot be guessed; Azaad reports the limitation instead of fabricating success.
-   - OEM battery savers (Samsung, Xiaomi, OnePlus) may stop background services unless Azaad is set to **Unrestricted** battery usage.
+## Project Structure
+
+```
+scaler-teamproj/
+├── apk/
+│   └── azaad-debug.apk          # Precompiled ready-to-test APK
+├── app/
+│   ├── src/main/
+│   │   ├── java/com/azaad/app/
+│   │   │   ├── accessibility/   # Actionable snapshot engine & AccessibilityService
+│   │   │   ├── adapters/        # Chrome, YouTube, WhatsApp, Settings, Files adapters
+│   │   │   ├── ai/              # OpenAI direct client, tools, & prompt framework
+│   │   │   ├── core/            # CommandParser, CommandRouter, SessionManager
+│   │   │   ├── runtime/         # Instruction segmentation & intelligence engines
+│   │   │   ├── ui/              # Jetpack Compose screens (Home, Setup, Settings)
+│   │   │   └── voice/           # Local VAD, AudioRecord capture, & STT provider
+│   │   └── AndroidManifest.xml
+│   └── build.gradle.kts
+├── supabase/                    # Backend edge functions & schema (optional hosted mode)
+├── build.gradle.kts
+└── local.properties             # Local SDK and secrets (gitignored)
+```
