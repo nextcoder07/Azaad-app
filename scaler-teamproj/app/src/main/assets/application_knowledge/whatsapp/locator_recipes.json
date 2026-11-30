@@ -1,0 +1,60 @@
+[
+  {
+    "recipeId": "whatsapp.chat.open_overflow",
+    "application": "com.whatsapp",
+    "screenType": "CHAT_DETAIL",
+    "target": {
+      "semanticRole": "OVERFLOW_MENU",
+      "labelCandidates": ["More options", "More", "Menu", "Options"],
+      "resourceIdHints": ["menuitem_overflow", "overflow", "more"],
+      "visualConcepts": ["VERTICAL_THREE_DOT", "HORIZONTAL_THREE_DOT"],
+      "expectedControlRoles": ["button", "clickable", "menu"],
+      "spatialHint": "TOP_TOOLBAR_TRAILING"
+    },
+    "expectedTransition": "CONTEXT_MENU_VISIBLE"
+  },
+  {
+    "recipeId": "whatsapp.chat.composer",
+    "application": "com.whatsapp",
+    "screenType": "CHAT_DETAIL",
+    "target": {
+      "semanticRole": "MESSAGE_COMPOSER",
+      "labelCandidates": ["Message", "Type a message", "Write a message"],
+      "resourceIdHints": ["entry", "input", "composer"],
+      "visualConcepts": ["TEXT_INPUT"],
+      "expectedControlRoles": ["textfield"],
+      "spatialHint": "BOTTOM_AREA",
+      "excludeLabels": ["Search", "Ask Meta AI or Search"]
+    },
+    "expectedTransition": "TEXT_ENTERED"
+  },
+  {
+    "recipeId": "whatsapp.chat.send",
+    "application": "com.whatsapp",
+    "screenType": "CHAT_DETAIL",
+    "target": {
+      "semanticRole": "SEND_ACTION",
+      "labelCandidates": ["Send"],
+      "resourceIdHints": ["send"],
+      "visualConcepts": ["SEND_ARROW"],
+      "expectedControlRoles": ["button", "clickable"],
+      "spatialHint": "BOTTOM_TRAILING",
+      "excludeLabels": ["Voice message", "Record voice"]
+    },
+    "expectedTransition": "MESSAGE_SENT"
+  },
+  {
+    "recipeId": "whatsapp.home.chats_tab",
+    "application": "com.whatsapp",
+    "screenType": "MAIN_TABS",
+    "target": {
+      "semanticRole": "NAVIGATION_TAB",
+      "labelCandidates": ["Chats"],
+      "resourceIdHints": ["tab", "chats"],
+      "visualConcepts": ["TAB"],
+      "expectedControlRoles": ["tab", "button", "clickable"],
+      "spatialHint": "BOTTOM_AREA"
+    },
+    "expectedTransition": "CHATS_TAB_SELECTED"
+  }
+]

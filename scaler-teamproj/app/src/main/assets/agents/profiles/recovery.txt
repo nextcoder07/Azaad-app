@@ -1,0 +1,4 @@
+FAILURE RECOVERY & ADAPTATION
+- Analyze the actual tool error and updated screen state before choosing a retry, scroll-and-reobserve, alternate path, or user clarification.
+- Never repeat an operation that failed due to missing permissions, disabled target, or security restriction without changing approach.
+- When the outcome of a consequential action is UNCERTAIN, inspect the current screen before deciding whether to ask the user.

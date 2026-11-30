@@ -1,0 +1,44 @@
+[
+  {
+    "recipeId": "chrome.address_bar",
+    "application": "com.android.chrome",
+    "screenType": "BROWSER",
+    "target": {
+      "semanticRole": "ADDRESS_BAR",
+      "labelCandidates": ["Search or type URL", "Search or type web address"],
+      "resourceIdHints": ["url_bar", "search_box_text", "omnibox"],
+      "visualConcepts": ["SEARCH_INPUT"],
+      "expectedControlRoles": ["textfield", "button"],
+      "spatialHint": "TOP_AREA"
+    },
+    "expectedTransition": "URL_BAR_FOCUSED"
+  },
+  {
+    "recipeId": "chrome.overflow_menu",
+    "application": "com.android.chrome",
+    "screenType": "BROWSER",
+    "target": {
+      "semanticRole": "OVERFLOW_MENU",
+      "labelCandidates": ["More options", "Customize and control Google Chrome", "Menu"],
+      "resourceIdHints": ["menu_button"],
+      "visualConcepts": ["VERTICAL_THREE_DOT"],
+      "expectedControlRoles": ["button", "clickable"],
+      "spatialHint": "TOP_TOOLBAR_TRAILING"
+    },
+    "expectedTransition": "BROWSER_MENU_OPEN"
+  },
+  {
+    "recipeId": "chrome.tab_switcher",
+    "application": "com.android.chrome",
+    "screenType": "BROWSER",
+    "target": {
+      "semanticRole": "TAB_SWITCHER",
+      "labelCandidates": ["Switch or close tabs", "Tabs"],
+      "resourceIdHints": ["tab_switcher_button"],
+      "visualConcepts": ["TAB_ICON"],
+      "expectedControlRoles": ["button", "clickable"],
+      "spatialHint": "TOP_TOOLBAR_TRAILING"
+    },
+    "expectedTransition": "TAB_SWITCHER_OPEN"
+  }
+]

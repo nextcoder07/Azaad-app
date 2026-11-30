@@ -1,0 +1,18 @@
+# Ignore other unrelated projects in webdev_project
+/IDR-LocationPipeline/
+/IDR-Navigation/
+/IO-VNBD/
+/KF-GINS/
+/Scalerapk/
+/Synchronised V abd S datasets/
+/Unsynchronised V and S Dataset/
+/ZUPT-aided-INS/
+/backend learn/
+/dummy/
+/dummy1/
+/dummy2/
+/invariant-ekf/
+/scaler2/
+/scaler3/
+/strapdown-rs/
+/New folder/

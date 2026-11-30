@@ -1,0 +1,32 @@
+# Gradle
+.gradle/
+.kotlin/
+build/
+*/build/
+*.apk
+!apk/*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local configuration & secrets
+local.properties
+app/local.properties
+.env
+.env.local
+supabase/.env
+supabase/.temp/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS
+.DS_Store
+Thumbs.db

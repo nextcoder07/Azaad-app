@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Azaad</string>
+    <string name="accessibility_service_label">Azaad Accessibility Control</string>
+    <string name="accessibility_service_summary">Operates supported apps using system accessibility controls during an active voice session.</string>
+    <string name="accessibility_service_description">Azaad uses Android Accessibility information strictly during user-started voice sessions to identify interactive controls in Google Chrome, Android Settings, Files by Google, and WhatsApp. No screenshots, OCR, or general screen content reading are performed.</string>
+    <string name="notification_channel_name">Azaad Voice Session</string>
+    <string name="notification_channel_description">Controls and status for active hands-free voice sessions.</string>
+</resources>

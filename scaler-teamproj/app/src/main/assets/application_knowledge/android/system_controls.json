@@ -1,0 +1,30 @@
+[
+  {
+    "recipeId": "android.toolbar.back",
+    "application": "*",
+    "screenType": "ANY",
+    "target": {
+      "semanticRole": "NAVIGATE_UP",
+      "labelCandidates": ["Navigate up", "Back"],
+      "resourceIdHints": ["back", "up"],
+      "visualConcepts": ["BACK_ARROW"],
+      "expectedControlRoles": ["button", "clickable"],
+      "spatialHint": "TOP_TOOLBAR_LEADING"
+    },
+    "expectedTransition": "PREVIOUS_SCREEN"
+  },
+  {
+    "recipeId": "android.toolbar.overflow",
+    "application": "*",
+    "screenType": "ANY",
+    "target": {
+      "semanticRole": "OVERFLOW_MENU",
+      "labelCandidates": ["More options", "More", "Options", "Menu", "Settings"],
+      "resourceIdHints": ["overflow", "more", "menu"],
+      "visualConcepts": ["VERTICAL_THREE_DOT", "HORIZONTAL_THREE_DOT"],
+      "expectedControlRoles": ["button", "clickable", "menu"],
+      "spatialHint": "TOP_TOOLBAR_TRAILING"
+    },
+    "expectedTransition": "MENU_VISIBLE"
+  }
+]

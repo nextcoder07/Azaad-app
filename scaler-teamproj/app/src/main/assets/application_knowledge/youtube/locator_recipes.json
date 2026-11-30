@@ -1,0 +1,30 @@
+[
+  {
+    "recipeId": "youtube.search_button",
+    "application": "com.google.android.youtube",
+    "screenType": "HOME",
+    "target": {
+      "semanticRole": "SEARCH_TRIGGER",
+      "labelCandidates": ["Search", "Search YouTube"],
+      "resourceIdHints": ["menu_search", "search_button"],
+      "visualConcepts": ["SEARCH_ICON"],
+      "expectedControlRoles": ["button", "clickable"],
+      "spatialHint": "TOP_TOOLBAR_TRAILING"
+    },
+    "expectedTransition": "SEARCH_INPUT_VISIBLE"
+  },
+  {
+    "recipeId": "youtube.player.toggle_playback",
+    "application": "com.google.android.youtube",
+    "screenType": "PLAYER",
+    "target": {
+      "semanticRole": "MEDIA_PLAY_PAUSE",
+      "labelCandidates": ["Pause video", "Play video", "Play", "Pause"],
+      "resourceIdHints": ["player_control_play_pause_replay_button"],
+      "visualConcepts": ["PLAY_PAUSE"],
+      "expectedControlRoles": ["button", "clickable"],
+      "spatialHint": "CENTER_AREA"
+    },
+    "expectedTransition": "PLAYER_STATE_CHANGED"
+  }
+]
