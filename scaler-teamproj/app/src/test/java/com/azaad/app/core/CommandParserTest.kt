@@ -81,9 +81,10 @@ class CommandParserTest {
 
     @Test
     fun `parses scroll down and go back`() {
-        val scroll = parser.parse("Scroll down", ChromeAdapter.PACKAGE_NAME) as ParseResult.LocalWorkflow
-        assertEquals(WorkflowId.CHROME_SCROLL, scroll.workflows.single().workflowId)
-        assertEquals(ScrollDirection.DOWN, scroll.workflows.single().direction)
+        val scroll = parser.parse("Scroll down", ChromeAdapter.PACKAGE_NAME)
+        assertTrue(scroll is ParseResult.DirectFocusAction)
+        assertEquals(ProtectedCommandType.SCROLL_STEP, (scroll as ParseResult.DirectFocusAction).command.type)
+        assertEquals(ScrollDirection.DOWN, scroll.command.direction)
 
         val back = parser.parse("Return to previous page", ChromeAdapter.PACKAGE_NAME) as ParseResult.LocalWorkflow
         assertEquals(WorkflowId.CHROME_BACK, back.workflows.single().workflowId)

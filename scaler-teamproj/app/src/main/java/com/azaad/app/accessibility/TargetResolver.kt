@@ -24,13 +24,16 @@ class TargetResolver(
         ordinal: Int? = null,
         aliases: Map<String, List<String>> = emptyMap(),
     ): MatchResult {
-        val visible = elements.filter { it.isVisible }
-        val actionCompatible = visible.filter { el ->
-            (requiredAction == null || requiredAction in el.supportedActions) &&
-                (preferredRoles.isEmpty() || el.role in preferredRoles)
-        }.ifEmpty {
-            visible.filter { requiredAction == null || requiredAction in it.supportedActions }
-        }
+        val actionCompatible = elements.asSequence()
+            .filter { it.isVisible }
+            .filter { el ->
+                (requiredAction == null || requiredAction in el.supportedActions) &&
+                    (preferredRoles.isEmpty() || el.role in preferredRoles)
+            }
+            .toList()
+            .ifEmpty {
+                elements.filter { it.isVisible && (requiredAction == null || requiredAction in it.supportedActions) }
+            }
 
         val labelled = actionCompatible.filter { !it.isUnlabelled }
         val query = targetName.trim()

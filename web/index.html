@@ -18,8 +18,102 @@
     </header>
 
     <main class="azaad-content">
-      <!-- Tab: Home (ActiveSessionScreen) -->
+      <!-- Tab: Home (matching HomeScreen.kt) -->
       <section class="tab-pane active" id="tab-home">
+        <div class="home-header-row">
+          <div class="home-header-text">
+            <h2 class="home-title">Voice-operated accessibility</h2>
+            <p class="home-subtitle" id="homeMicSubtitle">Microphone remains off until you start a session.</p>
+          </div>
+          <span id="homeStatusBadge" class="status-pill pill-ok">Ready to start</span>
+        </div>
+
+        <div class="azaad-card">
+          <div class="home-card-title">Start your hands-free session</div>
+          <p class="muted-note home-card-desc">
+            Speak naturally in English. Azaad operates supported apps using system accessibility controls.
+          </p>
+          <button type="button" id="startVoiceSessionBtn" class="btn-primary-pill home-start-btn">
+            <span aria-hidden="true">&#127908;</span>
+            <span id="startVoiceSessionLabel">START VOICE SESSION</span>
+          </button>
+        </div>
+
+        <div class="azaad-card">
+          <div class="card-head">
+            <span class="task-goal">System readiness</span>
+            <button type="button" id="homeChecklistBtn" class="btn-outline-sm">Checklist</button>
+          </div>
+          <div class="readiness-list">
+            <div class="readiness-row">
+              <span>Microphone</span>
+              <span class="status-pill pill-ok">Ready</span>
+            </div>
+            <div class="readiness-row">
+              <span>Accessibility Service</span>
+              <span class="status-pill pill-ok">Enabled</span>
+            </div>
+            <div class="readiness-row">
+              <span>Speech recognition</span>
+              <span id="homeSttStatus" class="status-pill pill-ok">Configured</span>
+            </div>
+            <div class="readiness-row">
+              <span>AI interpreter</span>
+              <span id="homeAiStatus" class="status-pill pill-warn">Check setup</span>
+            </div>
+            <div class="readiness-row">
+              <span>English TTS</span>
+              <span class="status-pill pill-ok">Ready</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="azaad-card">
+          <div class="card-head">
+            <span class="task-goal">Supported applications</span>
+          </div>
+          <div class="readiness-list">
+            <div class="readiness-row">
+              <span>YouTube</span>
+              <span class="status-pill pill-ok">Supported</span>
+            </div>
+            <div class="readiness-row">
+              <span>Google Chrome</span>
+              <span class="status-pill pill-ok">Supported</span>
+            </div>
+            <div class="readiness-row">
+              <span>WhatsApp</span>
+              <span class="status-pill pill-ok">Supported</span>
+            </div>
+            <div class="readiness-row">
+              <span>Android Settings</span>
+              <span class="status-pill pill-ok">Supported</span>
+            </div>
+            <div class="readiness-row">
+              <span>Files by Google</span>
+              <span class="status-pill pill-ok">Supported</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="azaad-card">
+          <div class="card-head">
+            <span class="task-goal">Recent activity</span>
+            <button type="button" id="homeViewAllActivityBtn" class="btn-outline-sm">View all</button>
+          </div>
+          <ul id="homeRecentActivityList" class="readiness-list home-recent-list">
+            <li class="muted-note">No operations recorded yet.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- View: Active Session (ActiveSessionScreen.kt) -->
+      <section class="tab-pane" id="tab-session">
+        <div class="session-nav-row">
+          <button type="button" id="backToHomeBtn" class="btn-outline-sm">&larr; Home</button>
+          <button type="button" id="endSessionBtn" class="btn-text">End Session</button>
+        </div>
+
         <div class="azaad-card">
           <div class="card-head">
             <span class="task-goal">Azaad Session</span>

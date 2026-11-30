@@ -1,16 +1,18 @@
 :root {
-  --bg: #0f1318;
-  --card: #192029;
-  --card-2: #212a36;
-  --border: #2a3442;
-  --text: #eef2f7;
-  --muted: #9aa6b5;
-  --primary: #9dc2f9;
-  --primary-ink: #0c1f3a;
-  --ok-bg: #173428;
-  --ok-fg: #7de3b5;
-  --warn-bg: #3b2626;
-  --warn-fg: #f39b9b;
+  --bg: #10141C;
+  --card: #1A202A;
+  --card-2: #242C38;
+  --border: #333B48;
+  --text: #F3F5F8;
+  --muted: #AAB4C3;
+  --primary: #8CB4FF;
+  --primary-ink: #10141C;
+  --ok-bg: rgba(99, 201, 147, 0.16);
+  --ok-fg: #63C993;
+  --warn-bg: rgba(242, 187, 101, 0.16);
+  --warn-fg: #F2BB65;
+  --err-bg: rgba(242, 138, 130, 0.16);
+  --err-fg: #F28A82;
 }
 
 * {
@@ -537,12 +539,91 @@ input[type="range"] {
 }
 
 body.light-theme {
-  --bg: #f5f7fa;
-  --card: #ffffff;
-  --card-2: #edf1f7;
-  --border: #d5dce6;
-  --text: #111827;
-  --muted: #5b6676;
-  --primary: #1a56db;
-  --primary-ink: #ffffff;
+  --bg: #F7F8FA;
+  --card: #FFFFFF;
+  --card-2: #EEF2F7;
+  --border: #E1E6ED;
+  --text: #172033;
+  --muted: #687386;
+  --primary: #2859B8;
+  --primary-ink: #FFFFFF;
+  --ok-bg: rgba(22, 132, 74, 0.12);
+  --ok-fg: #16844A;
+  --warn-bg: rgba(169, 101, 16, 0.12);
+  --warn-fg: #A96510;
+}
+
+.home-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.home-header-text {
+  flex: 1;
+}
+
+.home-title {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.home-subtitle {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.home-card-title {
+  font-size: 1.15rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.home-card-desc {
+  margin: 0 0 14px;
+}
+
+.home-start-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  font-size: 0.92rem;
+  letter-spacing: 0.02em;
+}
+
+.readiness-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.readiness-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+}
+
+.home-recent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.session-nav-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cta-wrap.hidden {
+  display: none;
 }

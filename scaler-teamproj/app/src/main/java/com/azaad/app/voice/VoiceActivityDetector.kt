@@ -3,14 +3,15 @@ package com.azaad.app.voice
 import kotlin.math.sqrt
 
 /**
- * Adaptive energy-based Voice Activity Detector with hysteresis.
- * Never runs a remote VAD model and never terminates the voice session on silence.
+ * High-performance adaptive energy-based Voice Activity Detector with zero primitive boxing.
+ * Operates entirely on primitive ShortArray buffers using System.arraycopy to eliminate
+ * GC allocation pressure in the audio streaming loop (16,000 samples/sec).
  */
 class VoiceActivityDetector(
     private val sampleRateHz: Int = 16_000,
     private val preRollMs: Int = 300,
     private val minSpeechDurationMs: Int = 250,
-    silenceThresholdMs: Int = 650,
+    silenceThresholdMs: Int = 600,
     private val maxUtteranceDurationMs: Int = 45_000,
 ) {
     sealed class Event {
@@ -21,15 +22,21 @@ class VoiceActivityDetector(
     }
 
     @Volatile
-    private var endOfUtteranceSilenceMs: Int = silenceThresholdMs.coerceIn(400, 3000)
+    private var endOfUtteranceSilenceMs: Int = silenceThresholdMs.coerceIn(350, 3000)
 
     private val preRollMaxSamples = (sampleRateHz * preRollMs) / 1000
     private val minSpeechSamples = (sampleRateHz * minSpeechDurationMs) / 1000
     private val maxUtteranceSamples = (sampleRateHz * maxUtteranceDurationMs) / 1000
-    private val trailingSilenceKeepSamples = (sampleRateHz * 250) / 1000
+    private val trailingSilenceKeepSamples = (sampleRateHz * 200) / 1000
 
-    private val preRollRing = ArrayDeque<Short>(preRollMaxSamples + 1024)
-    private val utteranceSamples = ArrayList<Short>(sampleRateHz * 8)
+    // Circular pre-roll buffer without object allocations
+    private val preRollBuffer = ShortArray(preRollMaxSamples)
+    private var preRollHead = 0
+    private var preRollCount = 0
+
+    // Dynamic primitive buffer for in-progress utterance
+    private var utteranceBuffer = ShortArray(sampleRateHz * 8)
+    private var utteranceCount = 0
 
     private var noiseFloorRms = 120.0
     private var speechEnvelopeRms = 0.0
@@ -40,7 +47,7 @@ class VoiceActivityDetector(
     private val resumeSpeechSamples = (sampleRateHz * 80) / 1000
 
     fun updateSilenceThresholdMs(ms: Int) {
-        endOfUtteranceSilenceMs = ms.coerceIn(400, 3000)
+        endOfUtteranceSilenceMs = ms.coerceIn(350, 3000)
     }
 
     @Synchronized
@@ -51,8 +58,9 @@ class VoiceActivityDetector(
 
     @Synchronized
     fun reset() {
-        preRollRing.clear()
-        utteranceSamples.clear()
+        preRollHead = 0
+        preRollCount = 0
+        utteranceCount = 0
         noiseFloorRms = 120.0
         speechEnvelopeRms = 0.0
         inSpeech = false
@@ -63,19 +71,20 @@ class VoiceActivityDetector(
 
     /**
      * Manually finalizes the in-progress spoken instruction immediately so the user
-     * does not have to wait for the 3500 ms silence timeout.
+     * does not have to wait for the silence timeout.
      */
     @Synchronized
     fun forceFinalizeCurrentUtterance(): Event.UtteranceFinalized? {
         val minManualSamples = (sampleRateHz * 150) / 1000 // at least 150 ms audio
-        if (inSpeech && utteranceSamples.size >= minManualSamples) {
-            val finalized = utteranceSamples.toShortArray()
+        if (inSpeech && utteranceCount >= minManualSamples) {
+            val finalized = utteranceBuffer.copyOf(utteranceCount)
             resetAfterUtterance()
             return Event.UtteranceFinalized(finalized, hitMaxDuration = false)
         }
-        if (preRollRing.size >= minManualSamples) {
-            val finalized = preRollRing.toShortArray()
-            preRollRing.clear()
+        if (preRollCount >= minManualSamples) {
+            val finalized = extractPreRoll()
+            preRollHead = 0
+            preRollCount = 0
             resetAfterUtterance()
             return Event.UtteranceFinalized(finalized, hitMaxDuration = false)
         }
@@ -91,7 +100,15 @@ class VoiceActivityDetector(
         val baseNoiseThreshold = (noiseFloorRms * 1.85).coerceAtLeast(250.0)
         val dynamicSpeechFloor = (speechEnvelopeRms * 0.22).coerceAtMost(1100.0)
         val continueThreshold = maxOf(baseNoiseThreshold, dynamicSpeechFloor)
-        val silenceLimitSamples = (sampleRateHz.toLong() * endOfUtteranceSilenceMs) / 1000L
+
+        // Adaptive early completion: if user finished a solid phrase (>500ms voiced) and dropped cleanly into noise,
+        // reduce silence wait to 450ms for instantaneous command trigger.
+        val effectiveSilenceMs = if (voicedSampleCount >= minSpeechSamples * 2 && rms < baseNoiseThreshold * 0.95) {
+            minOf(endOfUtteranceSilenceMs, 450)
+        } else {
+            endOfUtteranceSilenceMs
+        }
+        val silenceLimitSamples = (sampleRateHz.toLong() * effectiveSilenceMs) / 1000L
 
         if (!inSpeech) {
             // Smoothly adapt noise floor only during non-speech frames.
@@ -104,18 +121,23 @@ class VoiceActivityDetector(
                 voicedStreakSamples = length
                 silentSampleCount = 0
                 speechEnvelopeRms = rms.coerceAtLeast(startThreshold)
-                utteranceSamples.clear()
-                for (s in preRollRing) {
-                    utteranceSamples.add(s)
-                }
-                preRollRing.clear()
+
+                // Copy pre-roll samples into start of utterance buffer with zero boxing
+                val preRollSamples = extractPreRoll()
+                ensureUtteranceCapacity(preRollSamples.size + length)
+                System.arraycopy(preRollSamples, 0, utteranceBuffer, 0, preRollSamples.size)
+                utteranceCount = preRollSamples.size
+
+                preRollHead = 0
+                preRollCount = 0
             }
             return null
         }
 
-        for (i in 0 until length) {
-            utteranceSamples.add(frame[i])
-        }
+        // Fast append frame without object allocation
+        ensureUtteranceCapacity(utteranceCount + length)
+        System.arraycopy(frame, 0, utteranceBuffer, utteranceCount, length)
+        utteranceCount += length
 
         if (rms >= continueThreshold) {
             voicedSampleCount += length
@@ -129,8 +151,8 @@ class VoiceActivityDetector(
             voicedStreakSamples = 0
         }
 
-        if (utteranceSamples.size >= maxUtteranceSamples) {
-            val finalized = utteranceSamples.toShortArray()
+        if (utteranceCount >= maxUtteranceSamples) {
+            val finalized = utteranceBuffer.copyOf(utteranceCount)
             val hasEnoughSpeech = voicedSampleCount >= minSpeechSamples
             resetAfterUtterance()
             return if (hasEnoughSpeech) {
@@ -142,8 +164,8 @@ class VoiceActivityDetector(
 
         if (silentSampleCount >= silenceLimitSamples) {
             val excessSilence = (silentSampleCount - trailingSilenceKeepSamples).coerceAtLeast(0)
-            val endIndex = (utteranceSamples.size - excessSilence).coerceAtLeast(1)
-            val finalized = utteranceSamples.subList(0, endIndex).toShortArray()
+            val endIndex = (utteranceCount - excessSilence).coerceAtLeast(1)
+            val finalized = utteranceBuffer.copyOf(endIndex)
             val hasEnoughSpeech = voicedSampleCount >= minSpeechSamples
             resetAfterUtterance()
             return if (hasEnoughSpeech) {
@@ -156,8 +178,20 @@ class VoiceActivityDetector(
         return null
     }
 
+    private fun ensureUtteranceCapacity(requiredCapacity: Int) {
+        if (requiredCapacity > utteranceBuffer.size) {
+            var newCap = utteranceBuffer.size * 2
+            while (newCap < requiredCapacity) {
+                newCap *= 2
+            }
+            val newBuf = ShortArray(newCap)
+            System.arraycopy(utteranceBuffer, 0, newBuf, 0, utteranceCount)
+            utteranceBuffer = newBuf
+        }
+    }
+
     private fun resetAfterUtterance() {
-        utteranceSamples.clear()
+        utteranceCount = 0
         speechEnvelopeRms = 0.0
         inSpeech = false
         voicedSampleCount = 0
@@ -167,11 +201,23 @@ class VoiceActivityDetector(
 
     private fun appendPreRoll(frame: ShortArray, length: Int) {
         for (i in 0 until length) {
-            if (preRollRing.size >= preRollMaxSamples) {
-                preRollRing.removeFirst()
+            preRollBuffer[preRollHead] = frame[i]
+            preRollHead = (preRollHead + 1) % preRollMaxSamples
+            if (preRollCount < preRollMaxSamples) {
+                preRollCount++
             }
-            preRollRing.addLast(frame[i])
         }
+    }
+
+    private fun extractPreRoll(): ShortArray {
+        if (preRollCount == 0) return ShortArray(0)
+        val result = ShortArray(preRollCount)
+        val start = if (preRollCount < preRollMaxSamples) 0 else preRollHead
+        for (i in 0 until preRollCount) {
+            val idx = (start + i) % preRollMaxSamples
+            result[i] = preRollBuffer[idx]
+        }
+        return result
     }
 
     private fun computeRms(frame: ShortArray, length: Int): Double {

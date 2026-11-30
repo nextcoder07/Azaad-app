@@ -1,4 +1,5 @@
 const state = {
+  sessionActive: false,
   listening: true,
   activeApp: "launcher",
   history: ["launcher"],
@@ -69,6 +70,17 @@ const els = {
   toggleListeningBtn: document.getElementById("toggleListeningBtn"),
   sessionBadge: document.getElementById("sessionBadge"),
   apkDownloadBtn: document.getElementById("apkDownloadBtn"),
+  ctaWrap: document.querySelector(".cta-wrap"),
+  homeStatusBadge: document.getElementById("homeStatusBadge"),
+  homeMicSubtitle: document.getElementById("homeMicSubtitle"),
+  startVoiceSessionBtn: document.getElementById("startVoiceSessionBtn"),
+  startVoiceSessionLabel: document.getElementById("startVoiceSessionLabel"),
+  homeChecklistBtn: document.getElementById("homeChecklistBtn"),
+  homeAiStatus: document.getElementById("homeAiStatus"),
+  homeViewAllActivityBtn: document.getElementById("homeViewAllActivityBtn"),
+  homeRecentActivityList: document.getElementById("homeRecentActivityList"),
+  backToHomeBtn: document.getElementById("backToHomeBtn"),
+  endSessionBtn: document.getElementById("endSessionBtn"),
 };
 
 function speak(text) {
@@ -97,10 +109,18 @@ function updateKeyUI() {
     els.keyStatusPill.textContent = "API Key Active";
     els.keyStatusPill.className = "status-pill pill-ok";
     if (els.keyLabelText) els.keyLabelText.textContent = "Change OpenAI API Key (Active)";
+    if (els.homeAiStatus) {
+      els.homeAiStatus.textContent = "Configured";
+      els.homeAiStatus.className = "status-pill pill-ok";
+    }
   } else {
     els.keyStatusPill.textContent = "Key not set";
     els.keyStatusPill.className = "status-pill pill-warn";
     if (els.keyLabelText) els.keyLabelText.textContent = "Enter OpenAI API Key (sk-...)";
+    if (els.homeAiStatus) {
+      els.homeAiStatus.textContent = "Check setup";
+      els.homeAiStatus.className = "status-pill pill-warn";
+    }
   }
 }
 
@@ -122,6 +142,25 @@ function renderTask(goal, steps, routeLabel, outcomeStatus, outcomeMsg) {
   els.outcomeText.textContent = outcomeMsg;
 }
 
+function renderHomeRecentActivity() {
+  if (!els.homeRecentActivityList) return;
+  const topThree = state.activity.slice(0, 3);
+  if (topThree.length === 0) {
+    els.homeRecentActivityList.innerHTML = '<li class="muted-note">No operations recorded yet.</li>';
+    return;
+  }
+  els.homeRecentActivityList.innerHTML = topThree
+    .map((item) => {
+      const failed = item.outcome.toLowerCase().includes("fail") || item.outcome.toLowerCase().includes("not set");
+      return `
+      <li class="readiness-row">
+        <span>${escapeHtml(item.command)}</span>
+        <span class="status-pill ${failed ? "pill-warn" : "pill-ok"}">${failed ? "Check" : "Done"}</span>
+      </li>`;
+    })
+    .join("");
+}
+
 function logActivity(command, route, outcome) {
   state.activity.unshift({
     time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
@@ -131,6 +170,7 @@ function logActivity(command, route, outcome) {
   });
   if (state.activity.length === 0) {
     els.activityList.innerHTML = '<li class="activity-empty">No commands executed yet.</li>';
+    renderHomeRecentActivity();
     return;
   }
   els.activityList.innerHTML = state.activity
@@ -142,6 +182,7 @@ function logActivity(command, route, outcome) {
       </li>`
     )
     .join("");
+  renderHomeRecentActivity();
 }
 
 function escapeHtml(str) {
@@ -543,21 +584,84 @@ document.querySelectorAll(".nav-dot[data-cmd]").forEach((btn) => {
   btn.addEventListener("click", () => runCommand(btn.dataset.cmd));
 });
 
+function showView(viewName) {
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
+  const navTab = viewName === "session" ? "home" : viewName;
+  document.querySelector(`.tab-btn[data-tab="${navTab}"]`)?.classList.add("active");
+  document.getElementById(`tab-${viewName}`)?.classList.add("active");
+  if (els.ctaWrap) {
+    els.ctaWrap.classList.toggle("hidden", viewName !== "session");
+  }
+}
+
+function updateHomeSessionUI() {
+  if (state.sessionActive) {
+    if (els.homeStatusBadge) {
+      els.homeStatusBadge.textContent = "Session Active";
+      els.homeStatusBadge.className = "status-pill pill-info";
+    }
+    if (els.homeMicSubtitle) {
+      els.homeMicSubtitle.textContent = "Voice session is active. Tap below to return to controls.";
+    }
+    if (els.startVoiceSessionLabel) {
+      els.startVoiceSessionLabel.textContent = "Open Active Session";
+    }
+  } else {
+    if (els.homeStatusBadge) {
+      els.homeStatusBadge.textContent = "Ready to start";
+      els.homeStatusBadge.className = "status-pill pill-ok";
+    }
+    if (els.homeMicSubtitle) {
+      els.homeMicSubtitle.textContent = "Microphone remains off until you start a session.";
+    }
+    if (els.startVoiceSessionLabel) {
+      els.startVoiceSessionLabel.textContent = "START VOICE SESSION";
+    }
+  }
+}
+
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+    showView(btn.dataset.tab);
   });
 });
 
+els.startVoiceSessionBtn?.addEventListener("click", () => {
+  state.sessionActive = true;
+  updateHomeSessionUI();
+  showView("session");
+});
+
+els.backToHomeBtn?.addEventListener("click", () => {
+  showView("home");
+});
+
+els.endSessionBtn?.addEventListener("click", () => {
+  state.sessionActive = false;
+  updateHomeSessionUI();
+  showView("home");
+});
+
+els.homeChecklistBtn?.addEventListener("click", () => {
+  showView("settings");
+});
+
+els.homeViewAllActivityBtn?.addEventListener("click", () => {
+  showView("activity");
+});
+
 document.getElementById("openSettingsBtn")?.addEventListener("click", () => {
-  document.querySelector('.tab-btn[data-tab="settings"]')?.click();
+  showView("settings");
 });
 
 document.querySelectorAll(".app-tile[data-open]").forEach((tile) => {
-  tile.addEventListener("click", () => runCommand(`Open ${tile.dataset.open}`));
+  tile.addEventListener("click", () => {
+    state.sessionActive = true;
+    updateHomeSessionUI();
+    showView("session");
+    runCommand(`Open ${tile.dataset.open}`);
+  });
 });
 
 els.saveKeyBtn.addEventListener("click", () => {
@@ -584,6 +688,7 @@ els.ttsToggle.addEventListener("change", () => {
 els.clearActivityBtn.addEventListener("click", () => {
   state.activity = [];
   els.activityList.innerHTML = '<li class="activity-empty">No commands executed yet.</li>';
+  renderHomeRecentActivity();
 });
 
 els.toggleListeningBtn.addEventListener("click", () => {
@@ -622,6 +727,7 @@ els.testAiBtn?.addEventListener("click", async () => {
 els.deleteHistoryBtn?.addEventListener("click", () => {
   state.activity = [];
   els.activityList.innerHTML = '<li class="activity-empty">No recent activity.</li>';
+  renderHomeRecentActivity();
 });
 
 els.clearTempBtn?.addEventListener("click", () => {
@@ -768,3 +874,6 @@ els.phoneScreen.addEventListener("click", (e) => {
 
 renderPhone();
 updateKeyUI();
+updateHomeSessionUI();
+renderHomeRecentActivity();
+showView("home");

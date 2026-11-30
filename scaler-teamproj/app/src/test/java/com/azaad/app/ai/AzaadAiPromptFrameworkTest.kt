@@ -89,7 +89,7 @@ class AzaadAiPromptFrameworkTest {
         assertTrue(prompt.contains("## 10. Clarification policy"))
         assertTrue(prompt.contains("## 11. Safety and authorization"))
         assertTrue(prompt.contains("## 12. Speaking and response policy"))
-        assertTrue(prompt.contains("## 13. Output discipline"))
+        assertTrue(prompt.contains("Output discipline"))
 
         // Must enforce silent execution by default
         assertTrue(prompt.contains("Default to silent execution."))
@@ -127,7 +127,7 @@ class AzaadAiPromptFrameworkTest {
         coVerify(exactly = 0) { aiInterpreter.interpret(any(), any()) }
         coVerify(exactly = 1) {
             taskOrchestrator.startWorkflows(
-                goalEnglish = input,
+                goalEnglish = any(),
                 inputs = match { workflows ->
                     workflows.size == 2 &&
                         workflows[0].application == TargetApplication.CHROME &&

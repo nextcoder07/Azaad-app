@@ -19,6 +19,7 @@ class ActionableSnapshotBuilder(
         val path = ArrayList<Int>(16)
         val focusedInputNode = runCatching { rootNode.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
         var focusedCandId: String? = null
+        val tempRect = android.graphics.Rect()
 
         traverse(
             node = rootNode,
@@ -30,6 +31,7 @@ class ActionableSnapshotBuilder(
             focusedInputNode = focusedInputNode,
             onFocusedCandidateFound = { if (focusedCandId == null) focusedCandId = it },
             depth = 0,
+            tempRect = tempRect,
         )
 
         val elements = rawElements.map { el ->
@@ -58,6 +60,7 @@ class ActionableSnapshotBuilder(
         focusedInputNode: AccessibilityNodeInfo?,
         onFocusedCandidateFound: (String) -> Unit,
         depth: Int,
+        tempRect: android.graphics.Rect,
     ) {
         if (depth > MAX_TREE_DEPTH || out.size >= MAX_ELEMENTS) return
 
@@ -111,16 +114,15 @@ class ActionableSnapshotBuilder(
                     windowId = node.windowId,
                     parentCandidateId = parentCandidateId,
                     bounds = run {
-                        val rect = android.graphics.Rect()
-                        node.getBoundsInScreen(rect)
-                        if (rect.width() > 0 && rect.height() > 0) {
+                        node.getBoundsInScreen(tempRect)
+                        if (tempRect.width() > 0 && tempRect.height() > 0) {
                             ElementBounds(
-                                width = rect.width(),
-                                height = rect.height(),
-                                left = rect.left,
-                                top = rect.top,
-                                right = rect.right,
-                                bottom = rect.bottom,
+                                width = tempRect.width(),
+                                height = tempRect.height(),
+                                left = tempRect.left,
+                                top = tempRect.top,
+                                right = tempRect.right,
+                                bottom = tempRect.bottom,
                             )
                         } else {
                             null
@@ -147,6 +149,7 @@ class ActionableSnapshotBuilder(
                 focusedInputNode = focusedInputNode,
                 onFocusedCandidateFound = onFocusedCandidateFound,
                 depth = depth + 1,
+                tempRect = tempRect,
             )
             path.removeAt(path.lastIndex)
         }

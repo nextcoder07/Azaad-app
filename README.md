@@ -55,6 +55,22 @@ Prebuilt APKs (with preset demo configuration ready to use — no manual key ent
 
 > **Important:** If an older debug-signed Azaad app is already installed on the phone, uninstall it first (`adb uninstall com.azaad.app` or uninstall from Phone Settings) before installing `azaad-release.apk`.
 
+### Phone Settings Required for Installation & Setup:
+
+1. **Before Installing (Avoid "App not installed" errors):**
+   - **Uninstall any previous version:** If you previously had `azaad-debug.apk` or an older version installed, uninstall it first to prevent signature mismatch conflicts.
+   - **Allow Unknown Apps:** Go to **Phone Settings → Apps → Special app access → Install unknown apps**, select **Chrome** or **Files**, and toggle **Allow from this source** to **ON**.
+   - **Play Protect Bypass (if blocked):** Open **Google Play Store → Profile icon → Play Protect → Settings (gear icon)** and temporarily switch **Scan apps with Play Protect** to **OFF** (or tap **More details → Install anyway** on the prompt).
+
+2. **During Install:**
+   - Tap `azaad-release.apk` in **Downloads** → tap **Install** → tap **More details → Install anyway**.
+
+3. **After Installing (Android 13 / 14 / 15):**
+   - **Allow Restricted Settings:** Go to **Phone Settings → Apps → Azaad**, tap the **⋮ (three dots)** menu in the top-right corner, and tap **Allow restricted settings** (confirm with PIN/fingerprint).
+   - **Enable Accessibility:** Go to **Phone Settings → Accessibility → Installed Apps** (or *Downloaded Apps*) **→ Azaad Accessibility Control** and toggle it **ON**.
+   - **Grant App Permissions:** Open the Azaad app and allow **Microphone** (`RECORD_AUDIO`) and **Notifications**.
+   - *(Optional: Turn Play Protect back ON in the Play Store).*
+
 ---
 
 ## 3. Repository Structure
