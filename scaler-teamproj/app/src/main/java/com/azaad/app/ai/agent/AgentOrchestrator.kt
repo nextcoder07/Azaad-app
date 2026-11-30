@@ -1,5 +1,7 @@
 package com.azaad.app.ai.agent
 
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import com.azaad.app.accessibility.FocusAndScrollController
 import com.azaad.app.accessibility.SnapshotManager
 import com.azaad.app.ai.AgentProfile
@@ -21,6 +23,8 @@ import com.azaad.app.runtime.ScreenIntelligenceEngine
 import com.azaad.app.security.SecurityClassifier
 import com.azaad.app.security.SecurityMode
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.UUID
 
 sealed class AgentExecutionResult {
@@ -217,6 +221,14 @@ class AgentOrchestrator(
                     currentTurnResults.add(toolCall to result)
                     executedToolsHistory.add(toolCall to result)
                     onToolExecuted?.invoke(toolCall, result)
+
+                    // If a tool mutates the screen, refresh the snapshot so subsequent tools in the same turn have fresh layout
+                    val isMutating = toolCall.name in setOf("scroll_screen", "find_and_tap", "tap_element", "type_text", "press_back", "press_home")
+                    val uiChanged = result.resultJson?.get("ui_changed")?.jsonPrimitive?.booleanOrNull == true
+                    if (isMutating || uiChanged) {
+                        snapshot = snapshotManager?.refreshSnapshot() ?: snapshot
+                        screenIntelligence.onScreenObserved(snapshot?.packageName, snapshot)
+                    }
                 }
 
                 // Re-verify security before transmitting tool outputs back to AI
