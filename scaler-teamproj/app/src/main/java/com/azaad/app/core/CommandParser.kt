@@ -176,6 +176,15 @@ class CommandParser {
                 return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.NAVIGATE_HOME))
         }
 
+        if (norm in setOf("open azaad", "open azad", "launch azaad", "launch azad", "show azaad", "open azaad app", "open azad app", "open the app", "open assistant", "bring back azaad")) {
+            return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.LAUNCH_AZAAD))
+        }
+
+        val closeAppRegex = Regex("""^(?:close|exit|quit|leave|dismiss|minimize|minimise)\s+(?:the\s+)?(?:whole\s+)?(?:current\s+)?(app|application|window|youtube|you\s*tube|chrome|google\s+chrome|whatsapp|whats\s*app|settings|files|azaad|azad)(?:\s+app|\s+application)?$""")
+        if (closeAppRegex.matches(norm)) {
+            return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.NAVIGATE_HOME))
+        }
+
         if (norm.startsWith("the window is still not closed") ||
             norm.startsWith("the app is still not closed") ||
             norm.startsWith("window is still not closed") ||
@@ -329,8 +338,20 @@ class CommandParser {
             return ParseResult.NeedsInterpretation
         }
 
-        // 2b. Bare "type / enter / write <text>" outside Chrome types directly into the focused input field
-        if (activePackage != ChromeAdapter.PACKAGE_NAME && !norm.startsWith("type message ")) {
+        // 2b. Bare "type / enter / write <text>" types directly into the focused input field across all apps
+        val inSearchTypeMatch = Regex("""^(?:in|into|inside)\s+(?:the\s+)?(?:search|text|input|search\s*box|search\s*bar|insert\s*box)?\s*(?:type|enter|write)\s+(.+)$""").find(norm)
+        if (inSearchTypeMatch != null) {
+            val payload = restoreCaseFromOriginal(originalTranscript, inSearchTypeMatch.groupValues[1].trim())
+            if (payload.isNotEmpty()) {
+                return ParseResult.DirectFocusAction(
+                    ProtectedCommand(
+                        type = ProtectedCommandType.TYPE_TEXT,
+                        exactPayload = payload,
+                    ),
+                )
+            }
+        }
+        if (!norm.startsWith("type message ")) {
             val bareTypePrefixes = listOf("type ", "enter ", "write ")
             for (prefix in bareTypePrefixes) {
                 if (norm.startsWith(prefix)) {
@@ -383,11 +404,29 @@ class CommandParser {
                 workflows = listOf(WorkflowInput(WorkflowId.CHROME_SHOW_TABS, TargetApplication.CHROME)),
             )
         }
+        val isNewTabCommand = norm in setOf(
+            "new tab", "create tab", "create a tab", "open tab", "open a tab",
+            "create new tab", "open new tab", "open a new tab", "create a new tab", "make a new tab",
+        )
+        if (isNewTabCommand) {
+            return if (activePackage == ChromeAdapter.PACKAGE_NAME || currentApp == TargetApplication.CHROME) {
+                ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_TARGET, targetName = "New tab"))
+            } else {
+                ParseResult.LocalWorkflow(
+                    goalEnglish = "Open new tab in Chrome",
+                    workflows = listOf(
+                        WorkflowInput(WorkflowId.OPEN_APP, TargetApplication.CHROME),
+                        WorkflowInput(
+                            workflowId = WorkflowId.CHROME_OPEN_URL,
+                            application = TargetApplication.CHROME,
+                            literalPayload = "chrome://newtab",
+                        ),
+                    ),
+                )
+            }
+        }
         if (activePackage == ChromeAdapter.PACKAGE_NAME || currentApp == TargetApplication.CHROME) {
             when (norm) {
-                "new tab", "create tab", "create a tab", "open tab", "open a tab",
-                "create new tab", "open new tab", "open a new tab", "create a new tab", "make a new tab" ->
-                    return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_TARGET, targetName = "New tab"))
                 "new incognito tab", "create incognito tab", "create a incognito tab", "create an incognito tab",
                 "open incognito tab", "open a incognito tab", "open an incognito tab", "incognito tab" ->
                     return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.CLICK_TARGET, targetName = "New Incognito tab"))
@@ -441,14 +480,14 @@ class CommandParser {
                 else -> null
             }
             val targetName = rawTarget?.let { cleanScrollTarget(it) }
+            if (targetName == null) {
+                return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.SCROLL_STEP, direction = ScrollDirection.DOWN))
+            }
             if (isOtherThirdPartyApp(activePackage)) {
-                if (targetName == null) {
-                    return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.SCROLL_STEP, direction = ScrollDirection.DOWN))
-                }
                 return ParseResult.NeedsInterpretation
             }
             return ParseResult.LocalWorkflow(
-                goalEnglish = targetName?.let { "Scroll to $it" } ?: "Scroll down",
+                goalEnglish = "Scroll to $targetName",
                 workflows = listOf(
                     WorkflowInput(
                         workflowId = WorkflowId.CHROME_SCROLL,
@@ -468,14 +507,14 @@ class CommandParser {
                 else -> null
             }
             val targetName = rawTarget?.let { cleanScrollTarget(it) }
+            if (targetName == null) {
+                return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.SCROLL_STEP, direction = ScrollDirection.UP))
+            }
             if (isOtherThirdPartyApp(activePackage)) {
-                if (targetName == null) {
-                    return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.SCROLL_STEP, direction = ScrollDirection.UP))
-                }
                 return ParseResult.NeedsInterpretation
             }
             return ParseResult.LocalWorkflow(
-                goalEnglish = targetName?.let { "Scroll up to $it" } ?: "Scroll up",
+                goalEnglish = "Scroll up to $targetName",
                 workflows = listOf(
                     WorkflowInput(
                         workflowId = WorkflowId.CHROME_SCROLL,
@@ -578,6 +617,9 @@ class CommandParser {
                     )
                 }
                 // Check if target is an application name first before assuming it's an in-app link or contact
+                if (target.lowercase().trim() in setOf("azaad", "azad")) {
+                    return ParseResult.DirectFocusAction(ProtectedCommand(ProtectedCommandType.LAUNCH_AZAAD))
+                }
                 val targetAsApp = when (target.lowercase().trim()) {
                     "youtube", "you tube" -> TargetApplication.YOUTUBE
                     "whatsapp" -> TargetApplication.WHATSAPP
@@ -646,7 +688,8 @@ class CommandParser {
         var cleaned = text
             .lowercase()
             .trim()
-            .replace(Regex("[.?!,;:]+$"), "")
+            .replace(Regex("[,;:!?]+"), " ")
+            .replace(Regex("[.]+(?=\\s|$)"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
 
@@ -880,6 +923,9 @@ class CommandParser {
         val namedTab = Regex("""^(?:open|switch to) (?:the )?(.+?) tab$""")
         namedTab.find(norm)?.let { match ->
             val rawName = match.groupValues[1].trim()
+            if (rawName.lowercase() in setOf("new", "a new", "another", "incognito", "a incognito", "an incognito", "new incognito", "current", "this", "my")) {
+                return null
+            }
             val cleanOrig = restoreCaseFromOriginal(original, rawName)
             return cleanOrig to null
         }
@@ -967,24 +1013,62 @@ class CommandParser {
         // e.g. "open chat with Rahul", "open conversation with Mom", "click on chat with John"
         val chatWith = Regex("""^(?:open|click|tap|select|press|create) (?:on |at )?(?:a |the )?(?:chat|conversation|message) (?:with|to|from) (.+)$""").find(norm)
         if (chatWith != null) {
-            val target = restoreCaseFromOriginal(original, chatWith.groupValues[1].trim())
+            val target = cleanTargetName(restoreCaseFromOriginal(original, chatWith.groupValues[1].trim()))
             return target to null
         }
 
+        // Support "open the video on the top", "click top video", "play video at the top"
+        val topPattern = Regex("""^(?:open|click|tap|select|press|play) (?:on |at )?(?:the )?(?:first |top )?(.+?) (?:on |at )?(?:the )?top$""").find(norm)
+        if (topPattern != null) {
+            val raw = topPattern.groupValues[1].trim()
+            val target = cleanTargetName(restoreCaseFromOriginal(original, raw))
+            return target to 1
+        }
+        val topTargetPattern = Regex("""^(?:open|click|tap|select|press|play) (?:on |at )?(?:the )?top (.+)$""").find(norm)
+        if (topTargetPattern != null) {
+            val raw = topTargetPattern.groupValues[1].trim()
+            val target = cleanTargetName(restoreCaseFromOriginal(original, raw))
+            return target to 1
+        }
+
         val patterns = listOf(
-            Regex("""^(?:open|click|tap|select|press|create) (?:on |at )?(?:the )?(first|second|third|fourth|fifth) (.+?)(?: link| button| option)?(?:\s+again)?$"""),
-            Regex("""^(?:open|click|tap|select|press|create) (?:on |at )?(?:the )?(.+?)(?:'s)?(?: link| button| option| chat| conversation)?(?:\s+again)?$"""),
+            Regex("""^(?:open|click|tap|select|press|create|play) (?:on |at )?(?:the )?(first|second|third|fourth|fifth) (.+?)(?: link| button| option)?(?:\s+again)?$"""),
+            Regex("""^(?:open|click|tap|select|press|create|play) (?:on |at )?(?:the )?(.+?)(?:'s)?(?: link| button| option| chat| conversation)?(?:\s+again)?$"""),
         )
         patterns[0].find(norm)?.let { m ->
             val ord = parseOrdinalWord(m.groupValues[1])
-            val target = restoreCaseFromOriginal(original, m.groupValues[2].trim())
+            val target = cleanTargetName(restoreCaseFromOriginal(original, m.groupValues[2].trim()))
             return target to ord
         }
         patterns[1].find(norm)?.let { m ->
-            val target = restoreCaseFromOriginal(original, m.groupValues[1].trim())
+            val target = cleanTargetName(restoreCaseFromOriginal(original, m.groupValues[1].trim()))
             return target to null
         }
         return null
+    }
+
+    private fun cleanTargetName(raw: String): String {
+        var t = raw.trim().replace(Regex("""[.?!,;:]+$"""), "").trim()
+        val trailingContext = listOf(
+            " in this minimized video", " in minimized video", " in this video", " in video",
+            " on this screen", " on screen", " on this page", " on page",
+            " on the screen", " on the page",
+        )
+        for (ctx in trailingContext) {
+            if (t.endsWith(ctx, ignoreCase = true)) {
+                t = t.substring(0, t.length - ctx.length).trim()
+            }
+        }
+        val trailingControls = listOf(" button", " icon", " option", " link", " control")
+        for (ctrl in trailingControls) {
+            if (t.endsWith(ctrl, ignoreCase = true) && t.length > ctrl.length) {
+                t = t.substring(0, t.length - ctrl.length).trim()
+            }
+        }
+        if (t.startsWith("the ", ignoreCase = true) && t.length > 4) {
+            t = t.substring(4).trim()
+        }
+        return t
     }
 
     private fun parseOrdinalWord(token: String): Int? = when (token.lowercase()) {
@@ -1020,11 +1104,12 @@ class CommandParser {
     private fun cleanScrollTarget(raw: String): String? {
         val trimmed = raw.trim().replace(Regex("[.?!,;:]+$"), "").trim()
         val lower = trimmed.lowercase()
-        val filler = setOf(
-            "in this", "on this", "here", "this", "page", "screen", "a bit", "a little",
-            "more", "please", "little", "down", "up", "it",
+        val fillerPatterns = listOf(
+            Regex("""^(?:on|in|to)?\s*(?:the\s+)?(?:this\s+)?(?:screen|page|window)(?:\s+page|\s+screen)?$"""),
+            Regex("""^(?:a\s+)?(?:bit|little|more|further)$"""),
+            Regex("""^(?:in\s+this|on\s+this|here|this|please|down|up|it)$"""),
         )
-        if (lower in filler || lower.isEmpty()) return null
+        if (fillerPatterns.any { it.matches(lower) } || lower.isEmpty()) return null
         return trimmed
     }
 }

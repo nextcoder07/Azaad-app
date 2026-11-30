@@ -490,6 +490,7 @@ class CommandRouter(
             }
             ProtectedCommandType.NAVIGATE_BACK -> ctrl.goBack()
             ProtectedCommandType.NAVIGATE_HOME -> ctrl.goHome()
+            ProtectedCommandType.LAUNCH_AZAAD -> ctrl.launchAzaadApp()
             ProtectedCommandType.SEARCH_GOOGLE_APP -> ctrl.searchGoogleApp(cmd.exactPayload.orEmpty())
             ProtectedCommandType.SESSION_CONTROL,
             ProtectedCommandType.REJECTED,
@@ -709,8 +710,8 @@ class CommandRouter(
         )
         if (norm in exactFillers) return true
 
-        val words = norm.split(" ").filter { it.isNotEmpty() }
-        if (words.size <= 2) {
+        val cleanWords = norm.split(Regex("[\\s,;:.!?]+")).filter { it.isNotEmpty() }
+        if (cleanWords.size <= 2) {
             val actionVerbs = setOf(
                 "open", "launch", "start", "search", "find", "click", "tap", "select", "press",
                 "type", "enter", "write", "scroll", "swipe", "go", "close", "stop", "pause",
@@ -719,7 +720,7 @@ class CommandRouter(
                 "skip", "play", "maximize", "maximise", "minimize", "minimise", "next", "previous",
                 "forward", "rewind", "mute", "unmute", "create", "make", "like", "share",
             )
-            val firstWord = words.firstOrNull().orEmpty()
+            val firstWord = cleanWords.firstOrNull()?.replace(Regex("[^a-z0-9]"), "").orEmpty()
             if (firstWord !in actionVerbs) {
                 return true
             }

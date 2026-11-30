@@ -17,6 +17,7 @@ enum class ProtectedCommandType {
     STOP_SCROLL,
     NAVIGATE_BACK,
     NAVIGATE_HOME,
+    LAUNCH_AZAAD,
     SEARCH_GOOGLE_APP,
     SESSION_CONTROL,
     REJECTED,
@@ -121,6 +122,13 @@ class ProtectedCommandParser {
         // Back & Home navigation
         if (norm in setOf("go back", "back")) {
             return ProtectedCommand(ProtectedCommandType.NAVIGATE_BACK)
+        }
+        if (norm in setOf("open azaad", "open azad", "launch azaad", "launch azad", "show azaad", "open azaad app", "open azad app", "open the app", "open assistant", "bring back azaad")) {
+            return ProtectedCommand(ProtectedCommandType.LAUNCH_AZAAD)
+        }
+        val closeAppRegex = Regex("""^(?:close|exit|quit|leave|dismiss|minimize|minimise)\s+(?:the\s+)?(?:whole\s+)?(?:current\s+)?(app|application|window|youtube|you\s*tube|chrome|google\s+chrome|whatsapp|whats\s*app|settings|files|azaad|azad)(?:\s+app|\s+application)?$""")
+        if (closeAppRegex.matches(norm)) {
+            return ProtectedCommand(ProtectedCommandType.NAVIGATE_HOME)
         }
         if (norm in setOf(
             "go home", "show home", "show home screen", "home screen", "go to home screen",

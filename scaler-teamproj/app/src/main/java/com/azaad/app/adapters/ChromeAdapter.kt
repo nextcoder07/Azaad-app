@@ -200,17 +200,15 @@ class ChromeAdapter(
         targetName: String,
         ordinal: Int?,
     ): TargetResolver.MatchResult {
-        val links = findLinks(snapshot)
-        val pool = links.ifEmpty {
-            snapshot.elements.filter {
-                el -> el.isVisible && el.isClickable && !el.isUnlabelled
-            }
+        // Pool includes all clickable, visible, labelled elements so filter chips, tabs (e.g. Images, Videos), and buttons match
+        val pool = snapshot.elements.filter { el ->
+            el.isVisible && el.isClickable && !el.isUnlabelled
         }
         return targetResolver.resolve(
             targetName = targetName,
             elements = pool,
             requiredAction = NodeExtractor.ACTION_CLICK,
-            preferredRoles = setOf("link", "button", "clickable"),
+            preferredRoles = setOf("link", "button", "tab", "clickable"),
             ordinal = ordinal,
         )
     }

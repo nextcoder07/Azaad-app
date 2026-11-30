@@ -162,11 +162,7 @@ class AccessibilityActionExecutor(
 
         val candidateRoots = buildList {
             service.inputMethodRootNode()?.let { add(it) }
-            service.windows?.forEach { win ->
-                win.root?.let { add(it) }
-            }
-            service.activeRootNode()?.let { add(it) }
-        }.distinct()
+        }
 
         for (root in candidateRoots) {
             val submitKey = findBestImeSubmitNode(root)
@@ -196,7 +192,7 @@ class AccessibilityActionExecutor(
         queue.add(root)
         var visited = 0
 
-        while (queue.isNotEmpty() && visited < 300) {
+        while (queue.isNotEmpty() && visited < 50) {
             val node = queue.removeFirst()
             visited++
             val isClickable = node.isClickable || node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }

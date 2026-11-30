@@ -102,6 +102,28 @@ class TargetResolver(
             }
         }
 
+        // Disambiguate buttons / controls: prefer compact interactive controls over long cards/descriptions
+        if (selectedList.size > 1) {
+            val compactCandidates = selectedList.filter { candidate ->
+                val words = candidateLabel(candidate)?.trim()?.split(Regex("\\s+"))?.size ?: 0
+                val isButton = candidate.role.lowercase() in setOf("button", "imagebutton") || candidate.isClickable
+                (isButton && words <= 4) || words <= 3
+            }
+            if (compactCandidates.isNotEmpty() && compactCandidates.size < selectedList.size) {
+                selectedList = compactCandidates
+            }
+        }
+
+        if (selectedList.size > 1) {
+            val playerControls = selectedList.filter { candidate ->
+                val resId = candidate.viewIdResourceName?.lowercase().orEmpty()
+                resId.contains("player") || resId.contains("control") || resId.contains("btn") || resId.contains("button")
+            }
+            if (playerControls.isNotEmpty() && playerControls.size < selectedList.size) {
+                selectedList = playerControls
+            }
+        }
+
         if (selectedList.size == 1) {
             val single = selectedList.first()
             return if (single.isEnabled) {
@@ -149,18 +171,24 @@ class TargetResolver(
 
     companion object {
         private val DEFAULT_ALIASES = mapOf(
-            "skip" to listOf("skip ad", "skip ads", "skip video"),
-            "skip ad" to listOf("skip", "skip ads"),
-            "pause" to listOf("pause video", "pause playback"),
-            "pause video" to listOf("pause", "pause playback"),
-            "play" to listOf("play video", "resume video", "play playback"),
-            "play video" to listOf("play", "resume video"),
-            "full screen" to listOf("fullscreen", "enter full screen", "maximize"),
-            "fullscreen" to listOf("full screen", "enter full screen", "maximize"),
-            "maximize" to listOf("full screen", "fullscreen", "enter full screen"),
-            "minimize" to listOf("minimise", "exit full screen", "minimise player", "minimize player"),
-            "minimise" to listOf("minimize", "exit full screen", "minimise player", "minimize player"),
-            "close" to listOf("close tab", "cancel", "dismiss"),
+            "skip" to listOf("skip ad", "skip ads", "skip video", "skip this", "skip this ad"),
+            "skip ad" to listOf("skip", "skip ads", "skip this"),
+            "pause" to listOf("pause video", "pause playback", "stop video", "stop playback"),
+            "pause video" to listOf("pause", "pause playback", "stop video", "stop"),
+            "stop video" to listOf("pause", "pause video", "pause playback", "stop"),
+            "play" to listOf("play video", "resume video", "play playback", "resume"),
+            "play video" to listOf("play", "resume video", "resume"),
+            "full screen" to listOf("fullscreen", "enter full screen", "maximize", "maximize video"),
+            "fullscreen" to listOf("full screen", "enter full screen", "maximize", "maximize video"),
+            "maximize" to listOf("full screen", "fullscreen", "enter full screen", "maximize video"),
+            "maximize video" to listOf("enter full screen", "full screen", "fullscreen", "maximize"),
+            "minimize" to listOf("minimise", "exit full screen", "minimise player", "minimize player", "collapse", "minimize video"),
+            "minimise" to listOf("minimize", "exit full screen", "minimise player", "minimize player", "collapse", "minimise video"),
+            "minimize video" to listOf("collapse", "exit full screen", "minimise", "minimize", "minimize player"),
+            "minimise video" to listOf("collapse", "exit full screen", "minimise", "minimize", "minimise player"),
+            "close video" to listOf("close", "dismiss", "close player"),
+            "close player" to listOf("close", "dismiss", "close video"),
+            "close" to listOf("close tab", "cancel", "dismiss", "close video", "close player"),
         )
     }
 }

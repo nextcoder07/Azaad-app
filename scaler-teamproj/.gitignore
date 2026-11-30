@@ -12,6 +12,8 @@ build/
 # Local configuration & secrets
 local.properties
 app/local.properties
+*.jks
+*.keystore
 .env
 .env.local
 supabase/.env

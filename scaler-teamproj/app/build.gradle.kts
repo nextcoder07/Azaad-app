@@ -50,9 +50,25 @@ android {
         )
     }
 
+    signingConfigs {
+        val storeFileName = readConfigValue("RELEASE_STORE_FILE")
+        if (storeFileName.isNotBlank() && file(storeFileName).exists()) {
+            create("release") {
+                storeFile = file(storeFileName)
+                storePassword = readConfigValue("RELEASE_STORE_PASSWORD")
+                keyAlias = readConfigValue("RELEASE_KEY_ALIAS")
+                keyPassword = readConfigValue("RELEASE_KEY_PASSWORD")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

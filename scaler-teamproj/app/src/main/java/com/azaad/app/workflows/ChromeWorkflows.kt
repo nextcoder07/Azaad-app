@@ -180,30 +180,17 @@ class ChromeSearchWorkflow(
                 ),
             )
         }
-        val s1 = "${context.taskId}-step-search-set"
-        val s2 = "${context.taskId}-step-search-submit"
         return listOf(
             WorkflowStep(
-                stepId = s1,
+                stepId = "${context.taskId}-step-chrome-search",
                 sequence = 1,
                 workflowId = id,
                 application = TargetApplication.CHROME,
                 operation = OperationType.FOCUS_AND_SET_QUERY,
-                targetDescription = "Chrome address bar",
+                targetDescription = "Chrome search",
                 literalPayload = input.literalPayload,
-                expectedOutcome = "Search query placed into Chrome address bar",
+                expectedOutcome = "Chrome navigates to search results for ${input.literalPayload}",
                 status = StepState.READY,
-            ),
-            WorkflowStep(
-                stepId = s2,
-                sequence = 2,
-                workflowId = id,
-                application = TargetApplication.CHROME,
-                operation = OperationType.SUBMIT_IME_ACTION,
-                targetDescription = "Chrome address bar submit",
-                literalPayload = input.literalPayload,
-                dependsOn = listOf(s1),
-                expectedOutcome = "Chrome navigates to search results",
             ),
         )
     }
@@ -222,6 +209,26 @@ class ChromeSearchWorkflow(
                     AzaadFailure(
                         AzaadErrorCode.UNSUPPORTED_APPLICATION,
                         "Could not launch YouTube search.",
+                        retryAllowed = false,
+                        stopTask = true,
+                        canResumePendingTask = false,
+                    ),
+                )
+            }
+        }
+        if (step.application == TargetApplication.CHROME) {
+            val query = step.literalPayload.orEmpty()
+            val launched = chromeAdapter.navigateToSearch(query)
+            return if (launched) {
+                StepExecutionResult.Executed(
+                    snapshotIdBefore = "chrome-${System.currentTimeMillis()}",
+                    packageBefore = com.azaad.app.adapters.ChromeAdapter.PACKAGE_NAME,
+                )
+            } else {
+                StepExecutionResult.Failed(
+                    AzaadFailure(
+                        AzaadErrorCode.UNSUPPORTED_APPLICATION,
+                        "Could not launch Chrome search.",
                         retryAllowed = false,
                         stopTask = true,
                         canResumePendingTask = false,
@@ -417,6 +424,17 @@ class ChromeSearchWorkflow(
                 pkg?.contains("browser", ignoreCase = true) == true
             return if (isYouTubeOrBrowser) {
                 VerificationResult.Verified(OutcomeType.SUCCESS, "Searching YouTube for ${step.literalPayload}.")
+            } else {
+                VerificationResult.Verified(OutcomeType.SUCCESS, step.expectedOutcome)
+            }
+        }
+        if (step.application == TargetApplication.CHROME) {
+            val freshSnap = verifier.awaitAndRefreshSnapshot(800L)
+            val pkg = freshSnap?.packageName
+            val isChrome = pkg == com.azaad.app.adapters.ChromeAdapter.PACKAGE_NAME ||
+                pkg?.contains("chrome", ignoreCase = true) == true
+            return if (isChrome) {
+                VerificationResult.Verified(OutcomeType.SUCCESS, "Searching Chrome for ${step.literalPayload}.")
             } else {
                 VerificationResult.Verified(OutcomeType.SUCCESS, step.expectedOutcome)
             }

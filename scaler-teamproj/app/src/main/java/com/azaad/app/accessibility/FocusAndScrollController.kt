@@ -126,6 +126,32 @@ class FocusAndScrollController(
         is ExecutionOutcome.Rejected -> FocusActionOutcome.Failure(outcome.failure)
     }
 
+    fun launchAzaadApp(): FocusActionOutcome {
+        val service = AzaadAccessibilityService.instance
+            ?: return FocusActionOutcome.Failure(
+                AzaadFailure(
+                    code = AzaadErrorCode.ACCESSIBILITY_DISABLED,
+                    message = "Accessibility service unavailable.",
+                    retryAllowed = false,
+                    stopTask = true,
+                    canResumePendingTask = false,
+                ),
+            )
+        val intent = service.packageManager.getLaunchIntentForPackage(service.packageName)
+            ?: return FocusActionOutcome.Failure(
+                AzaadFailure(AzaadErrorCode.UNSUPPORTED_APPLICATION, "Cannot launch Azaad.", false, true, false),
+            )
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        return try {
+            service.startActivity(intent)
+            FocusActionOutcome.Success("Azaad is open.")
+        } catch (e: Exception) {
+            FocusActionOutcome.Failure(
+                AzaadFailure(AzaadErrorCode.ACTION_REJECTED, "Could not open Azaad: ${e.message}", false, true, false),
+            )
+        }
+    }
+
     fun searchGoogleApp(query: String): FocusActionOutcome {
         val service = AzaadAccessibilityService.instance
             ?: return FocusActionOutcome.Failure(
