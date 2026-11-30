@@ -1,10 +1,14 @@
 package com.azaad.app.voice
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,6 +23,7 @@ import kotlin.math.roundToInt
  * and resamples locally to 16 kHz if required.
  */
 class AudioCaptureEngine(
+    private val context: Context,
     private val onPcmFrame16k: (ShortArray, Int) -> Unit,
     private val onCaptureInterrupted: (String) -> Unit,
 ) {
@@ -31,6 +36,11 @@ class AudioCaptureEngine(
 
     @Volatile
     var isRunning: Boolean = false
+        private set
+
+    /** Which audio device is currently being used for capture. */
+    @Volatile
+    var activeInputDevice: String = "built-in mic"
         private set
 
     data class StartResult(
@@ -91,6 +101,9 @@ class AudioCaptureEngine(
 
         actualSampleRateHz = chosenRate
         audioRecord = initializedRecord
+
+        // Prefer external headset/earphone mic over built-in mic
+        preferHeadsetMic(initializedRecord)
 
         if (AcousticEchoCanceler.isAvailable()) {
             echoCanceler = runCatching {
@@ -188,6 +201,44 @@ class AudioCaptureEngine(
             output[i] = sample.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return output
+    }
+
+    /**
+     * Detects connected headset/earphone mic and routes audio capture through it.
+     * Priority: wired headset > USB headset > Bluetooth SCO > built-in mic.
+     */
+    private fun preferHeadsetMic(record: AudioRecord) {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val inputDevices = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+
+        // Priority order for external mics
+        val preferredTypes = listOf(
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,       // 3.5mm headset with mic
+            AudioDeviceInfo.TYPE_USB_HEADSET,          // USB-C headset with mic
+            AudioDeviceInfo.TYPE_USB_DEVICE,           // USB audio device
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,        // Bluetooth headset (call mode)
+            AudioDeviceInfo.TYPE_BLE_HEADSET,          // BLE headset
+        )
+
+        for (type in preferredTypes) {
+            val device = inputDevices.firstOrNull { it.type == type && it.isSource }
+            if (device != null) {
+                val success = record.setPreferredDevice(device)
+                if (success) {
+                    activeInputDevice = when (type) {
+                        AudioDeviceInfo.TYPE_WIRED_HEADSET -> "wired headset mic"
+                        AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE -> "USB headset mic"
+                        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "bluetooth headset mic"
+                        AudioDeviceInfo.TYPE_BLE_HEADSET -> "BLE headset mic"
+                        else -> "external mic"
+                    }
+                    return
+                }
+            }
+        }
+
+        // No external mic found — use built-in
+        activeInputDevice = "built-in mic"
     }
 
     companion object {

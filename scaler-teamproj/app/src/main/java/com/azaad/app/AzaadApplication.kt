@@ -317,6 +317,7 @@ class AppContainer(context: Context) {
     )
 
     val audioCaptureEngine: AudioCaptureEngine = AudioCaptureEngine(
+        context = context,
         onPcmFrame16k = { samples, length -> voiceProcessingEngine.onPcmAudioFrame(samples, length) },
         onCaptureInterrupted = { reason ->
             appScope.launch { sessionManager.handleMicrophoneInterruption(reason) }
