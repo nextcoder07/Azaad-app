@@ -2,8 +2,21 @@
 
 **Azaad** is a native Android accessibility-first, voice-operated assistant (`com.azaad.app`) built with Kotlin, Jetpack Compose, Material 3, Android `AccessibilityService`, continuous on-device Voice Activity Detection (`AudioRecord` + local VAD), and OpenAI (`gpt-transcribe` + `gpt-6.2-sol`).
 
-A precompiled, ready-to-install debug APK is included directly in this repository:
-👉 **[`apk/azaad-debug.apk`](apk/azaad-debug.apk)**
+### Quick Start (Web Demo & Android APKs)
+
+**Best — Run Web Demo in One Command via Docker (from repo root):**
+```bash
+git clone https://github.com/nextcoder07/Azaad-app.git
+cd Azaad-app
+docker compose up --build
+```
+- `docker compose up --build` (or `docker-compose up --build` for legacy v1) builds the `node:20-alpine` container, starts `node web/server.js` on port `3000`, and needs **no `.env` file or secret keys**.
+- Open **`http://localhost:3000`** to use the interactive web demo (type/speak commands or click sample chips to see `FAST_LOCAL` routing, step checklists, and the simulated Android screen; AI fallback shows `"OpenAI API key not set"` unless a key is optionally added in Settings). Stop with `docker compose down`.
+- **Fallback (no Docker):** Run `node web/server.js` from repo root and open `http://localhost:3000`.
+
+**Install Android APK on Phone:**
+- **Best (Release APK — shareable / direct or ADB):** [`apk/azaad-release.apk`](apk/azaad-release.apk) → `adb install -r apk/azaad-release.apk` (or open from **Files → Downloads** on phone).
+- **Fallback (Debug APK via ADB):** [`apk/azaad-debug.apk`](apk/azaad-debug.apk) → `adb install -r apk/azaad-debug.apk`.
 
 ---
 

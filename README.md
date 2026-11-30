@@ -9,21 +9,36 @@ Azaad lets users control Android apps hands-free by voice using a fast local det
 ## 1. Run the Web Demo (`http://localhost:3000`)
 
 ### Best (One Command via Docker)
+
 ```bash
 git clone https://github.com/nextcoder07/Azaad-app.git
 cd Azaad-app
 docker compose up --build
 ```
-Open **`http://localhost:3000`** in your browser.
-- Starts with **no `.env` file** and **no secret keys**.
-- Deterministic local commands (`FAST_LOCAL`) work immediately; open-ended AI fallback shows `"OpenAI API key not set"` unless you optionally add a key in Settings.
+
+| Command | What it does |
+| :--- | :--- |
+| `git clone https://github.com/nextcoder07/Azaad-app.git` | Downloads the repository from GitHub. |
+| `cd Azaad-app` | Moves into the repo root containing `docker-compose.yml` and `Dockerfile`. |
+| `docker compose up --build` | Builds the lightweight `node:20-alpine` image from `Dockerfile`, copies `web/` and `scaler-teamproj/apk/`, starts `node web/server.js`, and exposes port `3000:3000`. |
+| `docker-compose up --build` *(legacy v1)* | Same as above for older Docker Compose v1 installations. |
+| `docker compose down` | Stops and removes the running container. |
 
 ### Fallback (If Docker Is Not Installed — Node.js 18+)
+
 ```bash
 cd Azaad-app
 node web/server.js
 ```
-Open **`http://localhost:3000`**.
+
+- `node web/server.js` starts the same web server directly on **`http://localhost:3000`** without Docker.
+
+### How the Web Demo Works
+1. Open **`http://localhost:3000`** in your browser (starts with **no `.env` file** and **no secret keys**).
+2. Type a command in the input bar, click **Mic** to speak via browser voice recognition, or click any **sample command chip** (e.g. `"Open YouTube and search MrBeast"`, `"Open Chrome"`, `"Create new tab"`, `"Open chat with Rahul"`).
+3. Watch **Current Task** (`FAST_LOCAL` vs `AI_FALLBACK`), **Latest Outcome**, and the live **simulated Android phone screen** update on the right.
+4. Open-ended AI commands show **`"OpenAI API key not set"`** unless a key is optionally added in the **Settings** tab or via `OPENAI_API_KEY`.
+5. Click **Download Android APK** in the top bar to download `azaad-release.apk` for a real Android phone.
 
 ---
 
@@ -31,12 +46,12 @@ Open **`http://localhost:3000`**.
 
 Prebuilt APKs (with preset demo configuration ready to use — no manual key entry required) are in [`scaler-teamproj/apk/`](./scaler-teamproj/apk/):
 
-| Priority | Option | Command / Steps |
-| :--- | :--- | :--- |
-| **Best (USB / Laptop)** | Release APK via ADB | `adb install -r scaler-teamproj/apk/azaad-release.apk` |
-| **Best (No Laptop / Shareable)** | Direct Release APK on Phone | Download [`azaad-release.apk`](./scaler-teamproj/apk/azaad-release.apk) (or click **Download Android APK** on `http://localhost:3000`), open from **Files → Downloads**, enable **Install unknown apps**, and tap **More details → Install anyway** if Play Protect prompts. |
-| **Fallback (Debug APK)** | Debug APK via ADB | `adb install -r scaler-teamproj/apk/azaad-debug.apk` *(less reliable when shared directly via Chrome/WhatsApp because it is `debuggable=true`)* |
-| **Fallback (Build from Source)** | Gradle Build | `cd scaler-teamproj && ./gradlew assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk` |
+| Priority | Option | Command / Steps | What it does |
+| :--- | :--- | :--- | :--- |
+| **Best (USB / Laptop)** | Release APK via ADB | `adb install -r scaler-teamproj/apk/azaad-release.apk` | Installs the signed release APK (`v2`/`v3`, non-debuggable) over USB. |
+| **Best (No Laptop / Shareable)** | Direct Release APK on Phone | Open [`azaad-release.apk`](./scaler-teamproj/apk/azaad-release.apk) from **Files → Downloads** (or via **Download Android APK** on `http://localhost:3000`) | Installs directly on any Android 8+ phone (enable **Install unknown apps**; tap **More details → Install anyway** if Play Protect prompts). |
+| **Fallback (Debug APK)** | Debug APK via ADB | `adb install -r scaler-teamproj/apk/azaad-debug.apk` | Installs the debuggable APK over USB. |
+| **Fallback (Build from Source)** | Gradle Build | `cd scaler-teamproj && ./gradlew assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk` | Compiles and installs the debug APK from Kotlin source (`.\gradlew.bat` on Windows). |
 
 > **Important:** If an older debug-signed Azaad app is already installed on the phone, uninstall it first (`adb uninstall com.azaad.app` or uninstall from Phone Settings) before installing `azaad-release.apk`.
 
